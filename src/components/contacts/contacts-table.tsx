@@ -37,6 +37,7 @@ import {
 import { useLeads, useDeleteLead } from '@/lib/queries/leads'
 import { useStages } from '@/lib/queries/stages'
 import { createColumns } from './columns'
+import { useRole } from '@/components/providers/role-provider'
 import { LeadSheet } from '@/components/leads/lead-sheet'
 import { LeadFormDialog } from '@/components/leads/lead-form-dialog'
 import { ImportLeadsDialog } from '@/components/leads/import-leads-dialog'
@@ -57,6 +58,8 @@ export function ContactsTable() {
   const { data: leads = [], isLoading: leadsLoading } = useLeads()
   const { data: stages = [], isLoading: stagesLoading } = useStages()
   const deleteLead = useDeleteLead()
+  // Adding, importing and deleting leads are for managers (025_roles.sql)
+  const { isManager } = useRole()
 
   const handleView = (lead: Lead) => {
     setSelectedLead(lead)
@@ -87,9 +90,9 @@ export function ContactsTable() {
       createColumns({
         stages,
         onView: handleView,
-        onDelete: setDeleteConfirm,
+        onDelete: isManager ? setDeleteConfirm : undefined,
       }),
-    [stages]
+    [stages, isManager]
   )
 
   const filteredLeads = useMemo(() => {
@@ -144,16 +147,18 @@ export function ContactsTable() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setIsImportDialogOpen(true)}>
-            <Upload className="h-4 w-4 mr-2" />
-            Import
-          </Button>
-          <Button onClick={() => setIsAddDialogOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Lead
-          </Button>
-        </div>
+        {isManager && (
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => setIsImportDialogOpen(true)}>
+              <Upload className="h-4 w-4 mr-2" />
+              Import
+            </Button>
+            <Button onClick={() => setIsAddDialogOpen(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Add Lead
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Stage filters */}

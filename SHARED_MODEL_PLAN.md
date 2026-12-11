@@ -46,9 +46,9 @@ New:
 |---|---|---|
 | `clients` | id, name, slug, status (`active`/`paused`), plan_id, feature_overrides JSONB, branding JSONB (`name`, `logo_url`), mailing_address, last_ticked_at, stripe_customer_id (later), created_at | One row per client |
 | `plans` | id, name, features JSONB, caps JSONB, uses_platform_keys BOOL, tick_budget_seconds INT | OBATEK's own client is on `founder` (all features, platform keys) |
-| `client_members` | user_id (PK), client_id, role (`owner`/`member`), created_at | Replaces `team_members`. One client per user for now |
+| `client_members` | user_id (PK), client_id, role (`owner`/`manager`/`closer`/`setter`), active, assign_seq, created_at | Replaces `team_members`, keeping the roles and round-robin from `025_roles.sql`. One client per user for now |
 | `platform_admins` | user_id (PK), acting_client_id (nullable) | OBATEK staff; `acting_client_id` is the client they're currently looking at |
-| `client_invites` | id, client_id, email, role, token_hash, expires_at, accepted_at, invited_by | The token is random; only its SHA-256 is stored; 7-day expiry |
+| `client_invites` | id, client_id, email, role (`manager`/`closer`/`setter`), token_hash, expires_at, accepted_at, invited_by | The token is random; only its SHA-256 is stored; 7-day expiry |
 | `client_api_keys` | client_id, provider, secret_enc, updated_at; PK (client_id, provider) | Lower plans' own keys, encrypted |
 
 Changed:
@@ -67,7 +67,7 @@ Changed:
 
 ## 6. Access rules
 
-- Every table's rule becomes `client_id = (SELECT current_client_id())` for reading and writing (written with the same DO-block pattern as migration 003).
+- Every table's rule becomes `client_id = (SELECT current_client_id())` for reading and writing (written with the same DO-block pattern as migration 003), **and** the role rule from `025_roles.sql` (setters their own leads, closers their own plus setters', managers everything). The client check comes first; the role helpers (`is_manager()`, `can_view_lead()`, `next_assignee()`) also filter by `current_client_id()`, so a round-robin never hands a lead to someone in another client.
 - `profiles`: you can read yourself and members of your own client.
 - `client_members`: readable within your client; changed only through invite functions.
 - `platform_admins`: you can read only your own row.

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireTeamMember } from '@/lib/api/guards'
+import { requireManager } from '@/lib/api/guards'
 import { countSignalsSince, fetchSettings } from '@/lib/outreach/adapters/obatek-crm'
 import { startOfLocalDay } from '@/lib/outreach/sequence'
 import { pullSignals } from '@/lib/outreach/signal-pull'
@@ -11,7 +11,7 @@ const MIN_GAP_MS = 10 * 60_000
 // for the scheduler. Credits are capped at two days' worth a day.
 export async function POST() {
   try {
-    const guard = await requireTeamMember()
+    const guard = await requireManager()
     if (!guard.ok) return guard.response
     const { supabase } = guard
 

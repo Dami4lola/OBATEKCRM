@@ -19,6 +19,10 @@ export type LeadSource =
   | 'state_license'
   | 'state_filing'
 export type TaskKind = 'general' | 'call'
+// 025_roles.sql: setters work New and Contacted, closers from Qualified on,
+// managers (and the owner) see everything
+export type TeamRole = 'owner' | 'manager' | 'closer' | 'setter'
+export type StageOwnerRole = 'setter' | 'closer'
 export type OutreachRunStatus =
   | 'scheduled'
   | 'preparing'
@@ -107,6 +111,7 @@ export interface Database {
           name: string
           color: string
           order_index: number
+          owner_role: StageOwnerRole | null
           created_at: string
         }
         Insert: {
@@ -115,6 +120,7 @@ export interface Database {
           name: string
           color?: string
           order_index?: number
+          owner_role?: StageOwnerRole | null
           created_at?: string
         }
         Update: {
@@ -123,6 +129,7 @@ export interface Database {
           name?: string
           color?: string
           order_index?: number
+          owner_role?: StageOwnerRole | null
           created_at?: string
         }
         Relationships: [
@@ -166,6 +173,9 @@ export interface Database {
           casl_confirmed_at: string | null
           casl_confirmed_by: string | null
           casl_note: string | null
+          assigned_to: string | null
+          assigned_at: string | null
+          setter_id: string | null
           position_index: number
           created_at: string
           updated_at: string
@@ -201,6 +211,9 @@ export interface Database {
           casl_confirmed_at?: string | null
           casl_confirmed_by?: string | null
           casl_note?: string | null
+          assigned_to?: string | null
+          assigned_at?: string | null
+          setter_id?: string | null
           position_index?: number
           created_at?: string
           updated_at?: string
@@ -236,6 +249,9 @@ export interface Database {
           casl_confirmed_at?: string | null
           casl_confirmed_by?: string | null
           casl_note?: string | null
+          assigned_to?: string | null
+          assigned_at?: string | null
+          setter_id?: string | null
           position_index?: number
           created_at?: string
           updated_at?: string
@@ -787,17 +803,23 @@ export interface Database {
       team_members: {
         Row: {
           user_id: string
-          role: 'owner' | 'member'
+          role: TeamRole
+          assign_seq: number
+          active: boolean
           created_at: string
         }
         Insert: {
           user_id: string
-          role?: 'owner' | 'member'
+          role?: TeamRole
+          assign_seq?: number
+          active?: boolean
           created_at?: string
         }
         Update: {
           user_id?: string
-          role?: 'owner' | 'member'
+          role?: TeamRole
+          assign_seq?: number
+          active?: boolean
           created_at?: string
         }
         Relationships: []
@@ -829,13 +851,43 @@ export interface Database {
         Args: {
           p_lead_id: string
           p_new_stage_id: string
-          p_new_position: number
+          // Null: the end of the column
+          p_new_position: number | null
         }
-        Returns: undefined
+        // Who has the lead afterwards (a move into Qualified hands it on)
+        Returns: string | null
       }
       is_team_member: {
         Args: Record<string, never>
         Returns: boolean
+      }
+      my_role: {
+        Args: Record<string, never>
+        Returns: TeamRole | null
+      }
+      is_manager: {
+        Args: Record<string, never>
+        Returns: boolean
+      }
+      set_team_member: {
+        Args: { p_user_id: string; p_role: 'manager' | 'closer' | 'setter' }
+        Returns: undefined
+      }
+      set_member_active: {
+        Args: { p_user_id: string; p_active: boolean }
+        Returns: undefined
+      }
+      remove_team_member: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      assign_lead: {
+        Args: { p_lead_id: string; p_user_id: string | null }
+        Returns: undefined
+      }
+      share_out_unassigned: {
+        Args: Record<string, never>
+        Returns: number
       }
       outreach_mailbox_status: {
         Args: Record<string, never>
@@ -881,6 +933,7 @@ export interface Database {
 export type Pipeline = Database['public']['Tables']['pipelines']['Row']
 export type Stage = Database['public']['Tables']['stages']['Row']
 export type Lead = Database['public']['Tables']['leads']['Row']
+export type TeamMember = Database['public']['Tables']['team_members']['Row']
 export type Activity = Database['public']['Tables']['activities']['Row']
 export type Task = Database['public']['Tables']['tasks']['Row']
 

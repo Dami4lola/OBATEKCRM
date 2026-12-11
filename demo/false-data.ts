@@ -680,6 +680,9 @@ export function buildFalseData(now: Date): Tables {
     lead_signals: signals,
     dismissed_leads: [],
     google_calls: [],
+    // No roles in the demo: it runs as a manager (025_roles.sql)
+    team_members: [],
+    profiles: [],
     copy_feedback: [
       'Keep the opener to one sentence.',
       "Don't mention competitors by name.",

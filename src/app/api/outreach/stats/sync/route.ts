@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireTeamMember } from '@/lib/api/guards'
+import { requireManager } from '@/lib/api/guards'
 import { getMailboxAccess, MailboxError } from '@/lib/email/mailbox'
 import { fetchSettings } from '@/lib/outreach/adapters/obatek-crm'
 import { syncInbox, type SyncResult } from '@/lib/outreach/inbox-sync'
@@ -14,7 +14,7 @@ const EMPTY: SyncResult = { checked: 0, updated: 0, newReplies: [], suppressed: 
 // opens (§11), so they show without waiting for the scheduler
 export async function POST() {
   try {
-    const guard = await requireTeamMember()
+    const guard = await requireManager()
     if (!guard.ok) return guard.response
     const { supabase } = guard
 

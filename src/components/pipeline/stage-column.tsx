@@ -5,16 +5,22 @@ import { Plus, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LeadCard } from './lead-card'
 import type { OutreachSettings } from '@/lib/outreach/settings'
+import type { Person } from '@/lib/queries/team'
 import type { Stage, Lead } from '@/types/database'
 
 interface StageColumnProps {
   stage: Stage
   leads: Lead[]
-  onAddLead: (stageId: string) => void
+  // Managers only (025_roles.sql)
+  onAddLead?: (stageId: string) => void
   onLeadClick: (lead: Lead) => void
   // Set on the stage outreach gathers from
   onRunOutreach?: () => void
   outreachSettings?: OutreachSettings
+  // Leads you can only view (a setter's, seen by a closer) don't move
+  canDrag?: (lead: Lead) => boolean
+  // Shown on the card when the board shows more than your own leads
+  ownerOf?: (lead: Lead) => Person | undefined
 }
 
 export function StageColumn({
@@ -24,6 +30,8 @@ export function StageColumn({
   onLeadClick,
   onRunOutreach,
   outreachSettings,
+  canDrag,
+  ownerOf,
 }: StageColumnProps) {
   const totalValue = leads.reduce(
     (sum, lead) => sum + (Number(lead.value) || 0),
@@ -56,14 +64,16 @@ export function StageColumn({
               <Send className="h-4 w-4" />
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            onClick={() => onAddLead(stage.id)}
-          >
-            <Plus className="h-4 w-4" />
-          </Button>
+          {onAddLead && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={() => onAddLead(stage.id)}
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+          )}
         </div>
       </div>
 
@@ -93,6 +103,8 @@ export function StageColumn({
                 index={index}
                 onClick={() => onLeadClick(lead)}
                 settings={outreachSettings}
+                dragDisabled={canDrag ? !canDrag(lead) : false}
+                owner={ownerOf?.(lead)}
               />
             ))}
             {provided.placeholder}

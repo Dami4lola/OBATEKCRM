@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
-import { requireTeamMember } from '@/lib/api/guards'
+import { requireManager } from '@/lib/api/guards'
 import { exchangeMailboxCode, MAILBOX_OAUTH_COOKIE, saveConnectedMailbox } from '@/lib/email/mailbox'
 import { fetchSettings } from '@/lib/outreach/adapters/obatek-crm'
 import { getMailboxAddress } from '@/lib/outreach/graph-client'
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
     return finish('mailbox_error=state')
   }
 
-  const guard = await requireTeamMember()
+  const guard = await requireManager()
   if (!guard.ok) return finish('mailbox_error=access')
   const { supabase } = guard
 

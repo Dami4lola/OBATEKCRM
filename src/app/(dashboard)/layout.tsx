@@ -5,21 +5,33 @@ import { Header } from '@/components/layout/header'
 import { QueryProvider } from '@/components/providers/query-provider'
 import { Toaster } from 'sonner'
 import { NoAccess } from '@/components/layout/no-access'
+import { RoleProvider } from '@/components/providers/role-provider'
 import { createClient } from '@/lib/supabase/server'
+import type { TeamRole } from '@/types/database'
 
-// Database policies are what actually protect the data; this just tells a
-// signed-in non-member why everything is empty
-async function getTeamAccess() {
+// Database policies are what actually protect the data; this tells a
+// signed-in non-member why everything is empty, and the UI what to offer
+async function getTeamAccess(): Promise<{
+  allowed: boolean
+  email: string | null
+  userId: string | null
+  role: TeamRole
+}> {
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return { allowed: true, email: null }
+  if (!user) return { allowed: true, email: null, userId: null, role: 'manager' }
 
+  const email = user.email ?? null
   const { data: isMember, error } = await supabase.rpc('is_team_member')
   // Before 003_team_access.sql is applied the function doesn't exist yet
-  if (error) return { allowed: true, email: user.email ?? null }
-  return { allowed: isMember === true, email: user.email ?? null }
+  if (error) return { allowed: true, email, userId: user.id, role: 'manager' }
+  if (isMember !== true) return { allowed: false, email, userId: user.id, role: 'setter' }
+
+  // Before 025_roles.sql everyone on the team can do everything
+  const { data: role, error: roleError } = await supabase.rpc('my_role')
+  return { allowed: true, email, userId: user.id, role: roleError || !role ? 'manager' : role }
 }
 
 export default async function DashboardLayout({
@@ -32,16 +44,18 @@ export default async function DashboardLayout({
 
   return (
     <QueryProvider>
-      <div className="flex h-screen overflow-hidden">
-        <Sidebar />
-        <div className="flex flex-1 flex-col overflow-hidden">
-          <Header />
-          <main className="flex-1 overflow-auto bg-gray-50 dark:bg-gray-900 p-6">
-            {children}
-          </main>
+      <RoleProvider role={access.role} userId={access.userId}>
+        <div className="flex h-screen overflow-hidden">
+          <Sidebar />
+          <div className="flex flex-1 flex-col overflow-hidden">
+            <Header />
+            <main className="flex-1 overflow-auto bg-gray-50 dark:bg-gray-900 p-6">
+              {children}
+            </main>
+          </div>
         </div>
-      </div>
-      <Toaster position="top-right" />
+        <Toaster position="top-right" />
+      </RoleProvider>
     </QueryProvider>
   )
 }

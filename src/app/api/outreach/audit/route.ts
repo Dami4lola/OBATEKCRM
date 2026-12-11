@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { requireTeamMember } from '@/lib/api/guards'
+import { requireManager } from '@/lib/api/guards'
 import {
   countLeadsAuditedSince,
   fetchLead,
@@ -19,7 +19,7 @@ const auditSchema = z.object({
 // One lead per request: PageSpeed alone can take 20-60 seconds
 export async function POST(request: NextRequest) {
   try {
-    const guard = await requireTeamMember()
+    const guard = await requireManager()
     if (!guard.ok) return guard.response
     const { supabase } = guard
 

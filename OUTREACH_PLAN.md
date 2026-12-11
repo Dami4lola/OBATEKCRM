@@ -417,6 +417,19 @@ Stage 6 added leads to an Instantly campaign and stage 7 polled its stats. Both 
 
 ---
 
+### Roles (`025_roles.sql`, built)
+Every lead has an owner (`leads.assigned_to`). Team members have one of four roles (`team_members.role`), set by a manager in **Settings → Team**:
+- **Setter:** sees and works only their own leads. New leads are given to setters in turn as they're created, whether from Find leads, an import, buying signals or the scheduler.
+- **Closer:** moving a lead into a stage whose `stages.owner_role` is `closer` (Qualified, Proposal, Won) gives it to the next closer in turn. The setter is kept in `leads.setter_id` and stops seeing the lead. A closer can *view* setters' leads but not change them, and moving a lead back to New or Contacted returns it to its setter. Lost (`owner_role` NULL) keeps whoever has the lead.
+- **Manager** (and the **owner**): sees and changes everything. Managers get a "Viewing" picker on the board, an "Assigned to" picker on the lead sheet, and are the only role with the outreach tools: Find leads, Check sites, Clean up, Buying signals, Run outreach, Results and Settings. Every `/api/outreach/*` route checks `requireManager()`.
+
+Rules:
+- The rules live in the database (policies, plus the `assign_lead_owner` trigger), so they hold for every route and for the API itself. The scheduler's admin key skips the policies, and the trigger still shares out the leads it adds.
+- The round-robin goes by `team_members.assign_seq` (lowest goes next) and skips anyone with **In rotation** off. With nobody in a role, a lead waits unassigned; only managers see unassigned leads, and **Share out unassigned leads** hands them all out.
+- A setter or closer changes a lead's stage only through `move_lead`. A plain UPDATE that hands the lead on is refused, because Postgres won't let you write a row you can't see afterwards.
+- Today's calls lists the caller's own leads (everyone's for managers). Anyone on the team can still add to the do-not-contact list.
+- **Check:** `supabase/tests/025_roles_check.sql` runs in the SQL editor and rolls itself back.
+
 ## 12. Results page (`results.ts`, `src/components/results/`, built)
 
 **The one number:** meetings booked per 100 leads contacted, **split by channel**. It shows whether the problem is the list, the message or the follow-through.

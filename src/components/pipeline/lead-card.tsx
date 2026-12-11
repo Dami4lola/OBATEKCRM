@@ -7,6 +7,7 @@ import { ScoreBadge } from '@/components/outreach/score-badge'
 import { scoreLead } from '@/lib/outreach/scoring'
 import { paymentTermsLabel } from '@/lib/utils'
 import type { OutreachSettings } from '@/lib/outreach/settings'
+import { displayName, initials, ROLE_LABELS, type Person } from '@/lib/queries/team'
 import type { Lead } from '@/types/database'
 
 interface LeadCardProps {
@@ -15,15 +16,19 @@ interface LeadCardProps {
   onClick?: () => void
   // Passed down from the board so every card shares one settings query
   settings?: OutreachSettings
+  // A lead you can only view (025_roles.sql)
+  dragDisabled?: boolean
+  // Who has it, when the board shows more than your own leads
+  owner?: Person
 }
 
-export function LeadCard({ lead, index, onClick, settings }: LeadCardProps) {
+export function LeadCard({ lead, index, onClick, settings, dragDisabled, owner }: LeadCardProps) {
   const score = settings
     ? scoreLead(lead, settings)
     : null
 
   return (
-    <Draggable draggableId={lead.id} index={index}>
+    <Draggable draggableId={lead.id} index={index} isDragDisabled={dragDisabled}>
       {(provided, snapshot) => (
         <div
           ref={provided.innerRef}
@@ -41,6 +46,14 @@ export function LeadCard({ lead, index, onClick, settings }: LeadCardProps) {
                 <div className="font-medium text-sm truncate flex-1">
                   {lead.contact_name}
                 </div>
+                {owner && (
+                  <span
+                    className="ml-2 flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 px-1 text-[10px] font-semibold text-primary"
+                    title={`${displayName(owner)} (${ROLE_LABELS[owner.role!]})`}
+                  >
+                    {initials(owner)}
+                  </span>
+                )}
                 {score && settings && (
                   <ScoreBadge score={score} threshold={settings.score_threshold} />
                 )}
