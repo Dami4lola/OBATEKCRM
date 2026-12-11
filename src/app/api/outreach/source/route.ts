@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { requireTeamMember } from '@/lib/api/guards'
+import { requireManager } from '@/lib/api/guards'
 import { normalizeVertical } from '@/lib/validations/lead'
 import {
   countLeadsSourcedSince,
@@ -30,7 +30,7 @@ const sourceSchema = z.object({
 // Find leads: Google Places search -> dedupe -> append to the source stage
 export async function POST(request: NextRequest) {
   try {
-    const guard = await requireTeamMember()
+    const guard = await requireManager()
     if (!guard.ok) return guard.response
     const { supabase } = guard
 

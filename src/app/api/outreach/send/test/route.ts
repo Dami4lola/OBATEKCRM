@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { requireTeamMember } from '@/lib/api/guards'
+import { requireManager } from '@/lib/api/guards'
 import { getMailboxAccess, MailboxError } from '@/lib/email/mailbox'
 import { fetchOutreachEmail, fetchSettings } from '@/lib/outreach/adapters/obatek-crm'
 import { GraphError } from '@/lib/outreach/graph-client'
@@ -15,7 +15,7 @@ const testSchema = z.object({
 // connected mailbox itself. Doesn't count toward the daily cap.
 export async function POST(request: NextRequest) {
   try {
-    const guard = await requireTeamMember()
+    const guard = await requireManager()
     if (!guard.ok) return guard.response
     const { supabase } = guard
 

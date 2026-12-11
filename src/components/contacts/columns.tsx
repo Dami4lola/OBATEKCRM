@@ -16,7 +16,8 @@ import type { Lead, Stage } from '@/types/database'
 interface ColumnContext {
   stages: Stage[]
   onView: (lead: Lead) => void
-  onDelete: (lead: Lead) => void
+  // Managers only (025_roles.sql)
+  onDelete?: (lead: Lead) => void
 }
 
 export const createColumns = ({
@@ -139,12 +140,14 @@ export const createColumns = ({
             <DropdownMenuItem onClick={() => onView(lead)}>
               View Details
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => onDelete(lead)}
-              className="text-destructive focus:text-destructive"
-            >
-              Delete
-            </DropdownMenuItem>
+            {onDelete && (
+              <DropdownMenuItem
+                onClick={() => onDelete(lead)}
+                className="text-destructive focus:text-destructive"
+              >
+                Delete
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )

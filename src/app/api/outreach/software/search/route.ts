@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import { requireTeamMember } from '@/lib/api/guards'
+import { requireManager } from '@/lib/api/guards'
 import {
   countTechSignalsSince,
   fetchExistingContacts,
@@ -98,7 +98,7 @@ async function handleCompany(search: Search, company: TechCompany) {
 // company returned, capped per day by tech_daily_companies.
 export async function POST(request: Request) {
   try {
-    const guard = await requireTeamMember()
+    const guard = await requireManager()
     if (!guard.ok) return guard.response
     const { supabase } = guard
 

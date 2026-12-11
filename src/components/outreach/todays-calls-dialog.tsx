@@ -31,6 +31,7 @@ import {
 import { CALL_OUTCOMES, type CallOutcome } from '@/lib/outreach/call-brief'
 import type { Lead } from '@/types/database'
 import { ScoreBadge } from './score-badge'
+import { useRole } from '@/components/providers/role-provider'
 
 function CallTaskCard({
   call,
@@ -109,7 +110,8 @@ export function TodaysCallsDialog() {
   const [toggledIds, setToggledIds] = useState<Set<string>>(new Set())
   const [meetingLead, setMeetingLead] = useState<Lead | null>(null)
 
-  const callList = useCallList(open)
+  const { isManager, userId } = useRole()
+  const callList = useCallList(open, isManager ? null : userId)
   const addCalls = useAddCallTasks()
 
   const candidates = useMemo(() => callList.data?.candidates ?? [], [callList.data])

@@ -6,12 +6,15 @@ import { usePathname } from 'next/navigation'
 import { BarChart3, LayoutDashboard, Menu, Users, CalendarDays, Settings, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { useRole } from '@/components/providers/role-provider'
 import { cn } from '@/lib/utils'
 
 export interface NavItem {
   title: string
   href: string
   icon: LucideIcon
+  // Hidden from setters and closers (025_roles.sql)
+  managersOnly?: boolean
 }
 
 export const navItems: NavItem[] = [
@@ -19,6 +22,7 @@ export const navItems: NavItem[] = [
     title: 'Results',
     href: '/results',
     icon: BarChart3,
+    managersOnly: true,
   },
   {
     title: 'Pipeline',
@@ -39,6 +43,7 @@ export const navItems: NavItem[] = [
     title: 'Settings',
     href: '/settings',
     icon: Settings,
+    managersOnly: true,
   },
 ]
 
@@ -57,10 +62,11 @@ function Logo({ onNavigate }: { onNavigate?: () => void }) {
 
 function NavLinks({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
   const pathname = usePathname()
+  const { isManager } = useRole()
 
   return (
     <nav className="flex-1 space-y-1 p-4">
-      {items.map((item) => {
+      {items.filter((item) => isManager || !item.managersOnly).map((item) => {
         const isActive = pathname === item.href
         return (
           <Link

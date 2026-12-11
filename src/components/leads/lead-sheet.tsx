@@ -54,7 +54,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { useUpdateLead, useDeleteLead, fetchCurrentUserId } from '@/lib/queries/leads'
+import { useUpdateLead, useDeleteLead, useMoveLead, fetchCurrentUserId } from '@/lib/queries/leads'
 import { useStages } from '@/lib/queries/stages'
 import {
   leadSchema,
@@ -70,7 +70,11 @@ import { LeadSignals } from './lead-signals'
 import { MeetingFormDialog } from '@/components/meetings/meeting-form-dialog'
 import { useLeadMeetings } from '@/lib/queries/meetings'
 import { getRoleLabel } from '@/lib/validations/meeting'
+import { useRole } from '@/components/providers/role-provider'
+import { displayName, ROLE_LABELS, useAssignLead, useTeamById } from '@/lib/queries/team'
 import type { Lead, Meeting } from '@/types/database'
+
+const UNASSIGNED = 'unassigned'
 
 interface LeadSheetProps {
   lead: Lead | null
@@ -84,8 +88,15 @@ export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
   const [editingMeeting, setEditingMeeting] = useState<Meeting | null>(null)
   const updateLead = useUpdateLead()
   const deleteLead = useDeleteLead()
+  const moveLead = useMoveLead()
   const { data: stages = [] } = useStages()
   const { data: meetings = [] } = useLeadMeetings(lead?.id)
+  const { isManager, userId } = useRole()
+  const { byId: team } = useTeamById()
+  const assignLead = useAssignLead()
+  // Managers change any lead; others only their own (025_roles.sql)
+  const canEdit = isManager || (!!lead && !!userId && lead.assigned_to === userId)
+  const owner = lead?.assigned_to ? team.get(lead.assigned_to) : undefined
 
   const form = useForm<LeadFormData>({
     resolver: zodResolver(leadSchema),
@@ -130,17 +141,44 @@ export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
     try {
       // Only look up who's ticking when the tick is new
       const userId = data.casl_confirmed && !lead.casl_confirmed_at ? await fetchCurrentUserId() : null
+      // The stage goes through move_lead, after the rest: moving into
+      // Qualified can hand the lead to a closer, and a plain update that
+      // does that is refused (025_roles.sql)
+      const { stage_id: stageId, ...fields } = leadFormToRow(data)
       await updateLead.mutateAsync({
         id: lead.id,
         updates: {
-          ...leadFormToRow(data),
+          ...fields,
           ...caslUpdates(data.casl_confirmed, lead.casl_confirmed_at, userId),
         },
       })
-      toast.success('Lead updated successfully')
+      const owner =
+        stageId && stageId !== lead.stage_id
+          ? await moveLead.mutateAsync({ leadId: lead.id, newStageId: stageId, newPosition: null })
+          : lead.assigned_to
       setIsEditing(false)
+      if (owner !== lead.assigned_to) {
+        const to = owner ? team.get(owner) : undefined
+        toast.success(to ? `Lead updated and handed to ${displayName(to)}` : 'Lead updated')
+        // It may have left your board
+        onOpenChange(false)
+      } else {
+        toast.success('Lead updated successfully')
+      }
     } catch {
       toast.error('Failed to update lead')
+    }
+  }
+
+  const handleAssign = async (value: string) => {
+    if (!lead) return
+    try {
+      await assignLead.mutateAsync({ leadId: lead.id, userId: value === UNASSIGNED ? null : value })
+      const to = value === UNASSIGNED ? undefined : team.get(value)
+      toast.success(to ? `Assigned to ${displayName(to)}` : 'Lead unassigned')
+      onOpenChange(false)
+    } catch {
+      toast.error('Failed to assign the lead')
     }
   }
 
@@ -165,31 +203,33 @@ export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
           {/* pr-8 keeps the delete button clear of the sheet's close X */}
           <div className="flex items-center justify-between pr-8">
             <SheetTitle className="text-xl">{lead.contact_name}</SheetTitle>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="ghost" size="icon" className="text-destructive">
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Delete Lead</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Are you sure you want to delete this lead? This action cannot
-                    be undone.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={handleDelete}
-                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                  >
-                    Delete
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            {isManager && (
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button variant="ghost" size="icon" className="text-destructive">
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete Lead</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Are you sure you want to delete this lead? This action cannot
+                      be undone.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={handleDelete}
+                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    >
+                      Delete
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
           </div>
           {currentStage && (
             <Badge
@@ -198,6 +238,30 @@ export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
             >
               {currentStage.name}
             </Badge>
+          )}
+          {isManager ? (
+            <div className="flex items-center gap-2 pt-1">
+              <span className="text-sm text-muted-foreground">Assigned to</span>
+              <Select value={lead.assigned_to ?? UNASSIGNED} onValueChange={handleAssign}>
+                <SelectTrigger className="h-8 w-56">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={UNASSIGNED}>Nobody</SelectItem>
+                  {[...team.values()].map((person) => (
+                    <SelectItem key={person.id} value={person.id}>
+                      {displayName(person)} · {ROLE_LABELS[person.role!]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : (
+            <p className="pt-1 text-sm text-muted-foreground">
+              Assigned to{' '}
+              {lead.assigned_to === userId ? 'you' : owner ? displayName(owner) : 'nobody'}
+              {!canEdit && ' · view only'}
+            </p>
           )}
         </SheetHeader>
 
@@ -309,7 +373,7 @@ export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
 
               <LeadSignals lead={lead} />
 
-              <LeadSiteCheck key={lead.id} lead={lead} />
+              {isManager && <LeadSiteCheck key={lead.id} lead={lead} />}
 
               {/* Notes */}
               {lead.notes && (
@@ -327,18 +391,20 @@ export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
                   <h4 className="text-sm font-medium">
                     Meetings{meetings.length > 0 && ` (${meetings.length})`}
                   </h4>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setEditingMeeting(null)
-                      setIsMeetingOpen(true)
-                    }}
-                    className="h-7 px-2"
-                  >
-                    <CalendarPlus className="h-3 w-3 mr-1" />
-                    Log meeting
-                  </Button>
+                  {canEdit && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setEditingMeeting(null)
+                        setIsMeetingOpen(true)
+                      }}
+                      className="h-7 px-2"
+                    >
+                      <CalendarPlus className="h-3 w-3 mr-1" />
+                      Log meeting
+                    </Button>
+                  )}
                 </div>
                 {meetings.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
@@ -350,6 +416,7 @@ export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
                       <button
                         key={meeting.id}
                         type="button"
+                        disabled={!canEdit}
                         onClick={() => {
                           setEditingMeeting(meeting)
                           setIsMeetingOpen(true)
@@ -386,9 +453,11 @@ export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
                 <p>Updated: {format(new Date(lead.updated_at), 'PPp')}</p>
               </div>
 
-              <Button onClick={() => setIsEditing(true)} className="w-full">
-                Edit Lead
-              </Button>
+              {canEdit && (
+                <Button onClick={() => setIsEditing(true)} className="w-full">
+                  Edit Lead
+                </Button>
+              )}
             </>
           ) : (
             <Form {...form}>

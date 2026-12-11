@@ -1,11 +1,6 @@
 import { PipelineBoard } from '@/components/pipeline/pipeline-board'
+import { PipelineActions } from '@/components/pipeline/pipeline-actions'
 import { RunOutreachProvider } from '@/components/outreach/run-outreach-provider'
-import { RunOutreachButton } from '@/components/outreach/run-outreach-button'
-import { FindLeadsDialog } from '@/components/outreach/find-leads-dialog'
-import { CheckSitesDialog } from '@/components/outreach/check-sites-dialog'
-import { CleanupLeadsDialog } from '@/components/outreach/cleanup-leads-dialog'
-import { TodaysCallsDialog } from '@/components/outreach/todays-calls-dialog'
-import { BuyingSignalsDialog } from '@/components/outreach/buying-signals-dialog'
 
 export default function DashboardPage() {
   return (
@@ -18,14 +13,7 @@ export default function DashboardPage() {
               Drag and drop leads to move them through your pipeline
             </p>
           </div>
-          <div className="flex flex-wrap justify-end gap-2">
-            <FindLeadsDialog />
-            <CheckSitesDialog />
-            <CleanupLeadsDialog />
-            <BuyingSignalsDialog />
-            <TodaysCallsDialog />
-            <RunOutreachButton />
-          </div>
+          <PipelineActions />
         </div>
         <PipelineBoard />
       </div>

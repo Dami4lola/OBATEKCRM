@@ -32,12 +32,14 @@ function todayDate() {
 }
 
 // Open call tasks due today or earlier, plus the best-scored leads with a
-// phone in New or Contacted that don't already have one
-export function useCallList(enabled: boolean) {
+// phone in New or Contacted that don't already have one. `ownerId` limits
+// it to that person's leads (setters and closers, 025_roles.sql: a closer
+// can see setters' leads but not call them); null is everyone's (managers).
+export function useCallList(enabled: boolean, ownerId: string | null) {
   const supabase = createClient()
 
   return useQuery({
-    queryKey: ['calls'],
+    queryKey: ['calls', ownerId],
     enabled,
     queryFn: async (): Promise<CallList> => {
       const { data: settingRows, error: settingsError } = await supabase
@@ -65,18 +67,24 @@ export function useCallList(enabled: boolean) {
         .order('due_date', { ascending: true })
       if (tasksError) throw tasksError
 
+      // Anyone's open call on a lead keeps it off the candidate list
       const openCallLeadIds = new Set((tasks || []).map((task) => task.lead_id))
-      const today = (tasks || [])
+      const mine = (tasks || []).filter(
+        (task) => !ownerId || (task.leads as Lead | null)?.assigned_to === ownerId
+      )
+      const today = mine
         .filter((task) => task.due_date <= todayDate() && task.leads)
         .map(({ leads, ...task }) => ({ task, lead: leads as Lead }))
 
       let candidates: CallCandidate[] = []
       if (stageIds.length > 0) {
-        const { data: leads, error: leadsError } = await supabase
+        let query = supabase
           .from('leads')
           .select('*')
           .in('stage_id', stageIds)
           .not('phone', 'is', null)
+        if (ownerId) query = query.eq('assigned_to', ownerId)
+        const { data: leads, error: leadsError } = await query
         if (leadsError) throw leadsError
 
         candidates = (leads || [])

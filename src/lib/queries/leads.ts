@@ -112,16 +112,16 @@ export function useUpdateLead() {
     }: {
       id: string
       updates: LeadUpdate
-    }): Promise<Lead> => {
-      const { data, error } = await supabase
+    }): Promise<void> => {
+      // No .select(): a setter moving a lead into Qualified hands it to a
+      // closer (025_roles.sql), and asking for the row back would then be
+      // refused because the setter can no longer see it
+      const { error } = await supabase
         .from('leads')
         .update({ ...updates, updated_at: new Date().toISOString() })
         .eq('id', id)
-        .select()
-        .single()
 
       if (error) throw error
-      return data
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['leads'] })
@@ -162,15 +162,18 @@ export function useMoveLead() {
     }: {
       leadId: string
       newStageId: string
-      newPosition: number
-    }): Promise<void> => {
-      const { error } = await supabase.rpc('move_lead', {
+      // Null: the end of the column
+      newPosition: number | null
+    }): Promise<string | null> => {
+      const { data, error } = await supabase.rpc('move_lead', {
         p_lead_id: leadId,
         p_new_stage_id: newStageId,
         p_new_position: newPosition,
       })
 
       if (error) throw error
+      // Who has the lead now: a move into Qualified hands it to a closer
+      return data ?? null
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['leads'] })

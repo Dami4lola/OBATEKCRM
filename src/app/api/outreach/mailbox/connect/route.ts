@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireTeamMember } from '@/lib/api/guards'
+import { requireManager } from '@/lib/api/guards'
 import { MAILBOX_OAUTH_COOKIE, MailboxError, newMailboxAuthRequest } from '@/lib/email/mailbox'
 
 function settingsUrl(appUrl: string, error: string) {
@@ -9,7 +9,7 @@ function settingsUrl(appUrl: string, error: string) {
 // Starts the Microsoft sign-in for the sending mailbox (§16 S11)
 export async function GET() {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
-  const guard = await requireTeamMember()
+  const guard = await requireManager()
   if (!guard.ok) return NextResponse.redirect(settingsUrl(appUrl, 'access'))
 
   try {
