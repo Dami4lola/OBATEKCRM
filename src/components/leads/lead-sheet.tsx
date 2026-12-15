@@ -68,6 +68,7 @@ import { externalUrl, paymentTermsLabel } from '@/lib/utils'
 import { LeadSiteCheck } from './lead-site-check'
 import { LeadSignals } from './lead-signals'
 import { MeetingFormDialog } from '@/components/meetings/meeting-form-dialog'
+import { BookCallDialog } from '@/components/booking/book-call-dialog'
 import { useLeadMeetings } from '@/lib/queries/meetings'
 import { getRoleLabel } from '@/lib/validations/meeting'
 import { useRole } from '@/components/providers/role-provider'
@@ -85,6 +86,7 @@ interface LeadSheetProps {
 export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [isMeetingOpen, setIsMeetingOpen] = useState(false)
+  const [isBookingOpen, setIsBookingOpen] = useState(false)
   const [editingMeeting, setEditingMeeting] = useState<Meeting | null>(null)
   const updateLead = useUpdateLead()
   const deleteLead = useDeleteLead()
@@ -93,6 +95,10 @@ export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
   const { data: meetings = [] } = useLeadMeetings(lead?.id)
   const { isManager, userId } = useRole()
   const { byId: team } = useTeamById()
+  const teamName = (id: string) => {
+    const person = team.get(id)
+    return person ? displayName(person) : 'a host'
+  }
   const assignLead = useAssignLead()
   // Managers change any lead; others only their own (025_roles.sql)
   const canEdit = isManager || (!!lead && !!userId && lead.assigned_to === userId)
@@ -392,18 +398,28 @@ export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
                     Meetings{meetings.length > 0 && ` (${meetings.length})`}
                   </h4>
                   {canEdit && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setEditingMeeting(null)
-                        setIsMeetingOpen(true)
-                      }}
-                      className="h-7 px-2"
-                    >
-                      <CalendarPlus className="h-3 w-3 mr-1" />
-                      Log meeting
-                    </Button>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setIsBookingOpen(true)}
+                        className="h-7 px-2"
+                      >
+                        <CalendarPlus className="h-3 w-3 mr-1" />
+                        Book call
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setEditingMeeting(null)
+                          setIsMeetingOpen(true)
+                        }}
+                        className="h-7 px-2"
+                      >
+                        Log meeting
+                      </Button>
+                    </div>
                   )}
                 </div>
                 {meetings.length === 0 ? (
@@ -424,22 +440,29 @@ export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
                         className="w-full rounded-md border p-2 text-left transition-colors hover:bg-muted/50"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-sm font-medium">
+                          <span
+                            className={`truncate text-sm font-medium ${meeting.status === 'cancelled' ? 'line-through text-muted-foreground' : ''}`}
+                          >
                             {meeting.title}
                           </span>
-                          <Badge
-                            variant={
-                              meeting.attendee_role === 'decision_maker'
-                                ? 'default'
-                                : 'secondary'
-                            }
-                          >
-                            {getRoleLabel(meeting.attendee_role)}
-                          </Badge>
+                          {meeting.status === 'cancelled' ? (
+                            <Badge variant="outline">Cancelled</Badge>
+                          ) : meeting.attendee_role ? (
+                            <Badge
+                              variant={
+                                meeting.attendee_role === 'decision_maker'
+                                  ? 'default'
+                                  : 'secondary'
+                              }
+                            >
+                              {getRoleLabel(meeting.attendee_role)}
+                            </Badge>
+                          ) : null}
                         </div>
                         <p className="text-xs text-muted-foreground">
                           {format(new Date(meeting.meeting_date), 'PPp')} ·{' '}
                           {meeting.attendee_name}
+                          {meeting.host_id && ` · with ${teamName(meeting.host_id)}`}
                         </p>
                       </button>
                     ))}
@@ -618,6 +641,9 @@ export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
           lead={lead}
           meeting={editingMeeting}
         />
+        {lead && (
+          <BookCallDialog open={isBookingOpen} onOpenChange={setIsBookingOpen} lead={lead} />
+        )}
       </SheetContent>
     </Sheet>
   )

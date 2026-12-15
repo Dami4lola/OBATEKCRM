@@ -43,7 +43,6 @@ export const navItems: NavItem[] = [
     title: 'Settings',
     href: '/settings',
     icon: Settings,
-    managersOnly: true,
   },
 ]
 

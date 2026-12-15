@@ -38,7 +38,13 @@ export function useResultsData() {
             .range(from, to) as unknown as PromiseLike<{ data: CallRow[] | null; error: unknown }>
         ),
         allRows<ResultsData['meetings'][number]>((from, to) =>
-          supabase.from('meetings').select('lead_id, meeting_date').order('id', { ascending: true }).range(from, to)
+          supabase
+            .from('meetings')
+            .select('lead_id, meeting_date')
+            // A cancelled call (027_booking.sql) isn't a meeting
+            .eq('status', 'booked')
+            .order('id', { ascending: true })
+            .range(from, to)
         ),
         allRows<ResultsData['seedCopies'][number]>((from, to) =>
           supabase

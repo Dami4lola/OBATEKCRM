@@ -20,7 +20,8 @@ export const FIELDS_OF_WORK = [
   'Agriculture',
 ]
 
-export function getRoleLabel(role: string) {
+export function getRoleLabel(role: string | null) {
+  if (!role) return 'Role not known'
   return MEETING_ROLES.find((r) => r.value === role)?.label ?? role
 }
 

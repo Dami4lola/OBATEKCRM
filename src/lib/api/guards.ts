@@ -58,3 +58,15 @@ export function hasValidCronSecret(request: Request): boolean {
   const actual = Buffer.from(header)
   return actual.length === expected.length && timingSafeEqual(actual, expected)
 }
+
+// For the public booking routes: only the website's Caddy proxy sends
+// X-Booking-Secret: $BOOKING_PROXY_SECRET. Fails closed when it isn't set.
+// Because only the proxy can call them, its X-Booking-Client-IP is trusted.
+export function hasValidBookingProxySecret(request: Request): boolean {
+  const secret = process.env.BOOKING_PROXY_SECRET
+  if (!secret || secret.length < 32) return false
+
+  const expected = Buffer.from(secret)
+  const actual = Buffer.from(request.headers.get('x-booking-secret') ?? '')
+  return actual.length === expected.length && timingSafeEqual(actual, expected)
+}
