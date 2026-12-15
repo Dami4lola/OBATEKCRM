@@ -39,11 +39,12 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  // /reset-password is not public: the reset email's link signs the user in first.
+  // /reset-password is not public: the reset email's link signs the user in first, through
+  // /confirm (the button there uses the emailed token) or the older /api/auth/callback.
   // The scheduler's cron route has no session; it checks CRON_SECRET itself.
   // /api/health answers Railway's deploy check, which has no session either.
   // /api/public/ is the website's booking API; it checks BOOKING_PROXY_SECRET itself.
-  const publicPaths = ['/login', '/signup', '/forgot-password', '/api/auth/callback', '/api/outreach/cron/', '/api/health', '/api/public/']
+  const publicPaths = ['/login', '/signup', '/forgot-password', '/confirm', '/api/auth/callback', '/api/outreach/cron/', '/api/health', '/api/public/']
   const isPublicPath = publicPaths.some(path => request.nextUrl.pathname.startsWith(path))
 
   // Redirect to login if not authenticated and trying to access protected route
