@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import { format } from 'date-fns'
-import { Building2, Trash2 } from 'lucide-react'
+import { Building2, CalendarX2, ExternalLink, Trash2 } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -16,6 +16,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -53,6 +54,7 @@ import {
   type MeetingFormData,
 } from '@/lib/validations/meeting'
 import { FieldOfWorkInput } from './field-of-work-input'
+import { useCancelBookedCall } from '@/lib/queries/booking'
 import type { Lead, Meeting } from '@/types/database'
 
 const DATETIME_LOCAL = "yyyy-MM-dd'T'HH:mm"
@@ -74,7 +76,12 @@ export function MeetingFormDialog({
   const createMeeting = useCreateMeeting()
   const updateMeeting = useUpdateMeeting()
   const deleteMeeting = useDeleteMeeting()
+  const cancelCall = useCancelBookedCall()
   const isEditing = !!meeting
+  // On a host's Outlook calendar (027_booking.sql): the time is changed by
+  // cancelling and booking again, never here
+  const onCalendar = !!meeting?.outlook_event_id
+  const isBookedCall = onCalendar && meeting?.status === 'booked'
 
   const form = useForm<MeetingFormData>({
     resolver: zodResolver(meetingSchema),
@@ -98,7 +105,8 @@ export function MeetingFormDialog({
             title: meeting.title,
             meeting_date: format(new Date(meeting.meeting_date), DATETIME_LOCAL),
             attendee_name: meeting.attendee_name,
-            attendee_role: meeting.attendee_role,
+            // Website bookings don't know it
+            attendee_role: meeting.attendee_role ?? 'decision_maker',
             field_of_work: meeting.field_of_work || '',
             notes: meeting.notes || '',
             outcome: meeting.outcome || '',
@@ -118,9 +126,10 @@ export function MeetingFormDialog({
   const onSubmit = async (data: MeetingFormData) => {
     if (!lead) return
 
+    const { meeting_date, ...rest } = data
     const values = {
-      ...data,
-      meeting_date: new Date(data.meeting_date).toISOString(),
+      ...rest,
+      ...(onCalendar ? {} : { meeting_date: new Date(meeting_date).toISOString() }),
       field_of_work: data.field_of_work?.trim() || null,
       notes: data.notes || null,
       outcome: data.outcome || null,
@@ -131,7 +140,11 @@ export function MeetingFormDialog({
         await updateMeeting.mutateAsync({ id: meeting.id, updates: values })
         toast.success('Meeting updated')
       } else {
-        await createMeeting.mutateAsync({ ...values, lead_id: lead.id })
+        await createMeeting.mutateAsync({
+          ...values,
+          meeting_date: new Date(meeting_date).toISOString(),
+          lead_id: lead.id,
+        })
         toast.success('Meeting logged')
       }
       onOpenChange(false)
@@ -149,6 +162,17 @@ export function MeetingFormDialog({
       onOpenChange(false)
     } catch {
       toast.error('Failed to delete meeting')
+    }
+  }
+
+  const handleCancelCall = async () => {
+    if (!meeting) return
+    try {
+      await cancelCall.mutateAsync(meeting.id)
+      toast.success('Call cancelled. The attendee gets Outlook’s cancellation email.')
+      onOpenChange(false)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to cancel the call')
     }
   }
 
@@ -190,8 +214,15 @@ export function MeetingFormDialog({
                 <FormItem>
                   <FormLabel>Date & Time *</FormLabel>
                   <FormControl>
-                    <Input type="datetime-local" {...field} />
+                    <Input type="datetime-local" disabled={onCalendar} {...field} />
                   </FormControl>
+                  {onCalendar && (
+                    <FormDescription>
+                      {meeting?.status === 'cancelled'
+                        ? 'This call was cancelled.'
+                        : 'On the host’s calendar. To change the time, cancel the call and book a new one.'}
+                    </FormDescription>
+                  )}
                   <FormMessage />
                 </FormItem>
               )}
@@ -293,8 +324,48 @@ export function MeetingFormDialog({
               )}
             />
 
+            {isBookedCall && meeting?.join_url && (
+              <a
+                href={meeting.join_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Join on Teams
+              </a>
+            )}
+
             <div className="flex items-center gap-2 pt-4">
-              {isEditing && (
+              {isBookedCall && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button type="button" variant="outline" className="text-destructive">
+                      <CalendarX2 className="mr-1.5 h-4 w-4" />
+                      Cancel call
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Cancel this call?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        It comes off the host’s calendar, the time is free to book again, and
+                        Outlook emails the attendee that it was cancelled.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Keep it</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={handleCancelCall}
+                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                      >
+                        Cancel call
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+              {isEditing && !isBookedCall && (
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button

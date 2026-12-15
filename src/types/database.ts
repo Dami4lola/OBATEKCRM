@@ -22,6 +22,8 @@ export type TaskKind = 'general' | 'call'
 // 025_roles.sql: setters work New and Contacted, closers from Qualified on,
 // managers (and the owner) see everything
 export type TeamRole = 'owner' | 'manager' | 'closer' | 'setter'
+export type MeetingSource = 'manual' | 'setter' | 'website'
+export type MeetingStatus = 'booked' | 'cancelled'
 export type StageOwnerRole = 'setter' | 'closer'
 export type OutreachRunStatus =
   | 'scheduled'
@@ -309,10 +311,19 @@ export interface Database {
           meeting_date: string
           title: string
           attendee_name: string
-          attendee_role: 'employee' | 'decision_maker'
+          attendee_role: 'employee' | 'decision_maker' | null
           field_of_work: string | null
           notes: string | null
           outcome: string | null
+          // Booked calls (027_booking.sql); NULL host = logged by hand
+          host_id: string | null
+          booked_by: string | null
+          ends_at: string | null
+          blocked_until: string | null
+          source: MeetingSource
+          status: MeetingStatus
+          outlook_event_id: string | null
+          join_url: string | null
           created_at: string
           updated_at: string
         }
@@ -322,10 +333,18 @@ export interface Database {
           meeting_date: string
           title: string
           attendee_name: string
-          attendee_role: 'employee' | 'decision_maker'
+          attendee_role?: 'employee' | 'decision_maker' | null
           field_of_work?: string | null
           notes?: string | null
           outcome?: string | null
+          host_id?: string | null
+          booked_by?: string | null
+          ends_at?: string | null
+          blocked_until?: string | null
+          source?: MeetingSource
+          status?: MeetingStatus
+          outlook_event_id?: string | null
+          join_url?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -335,10 +354,18 @@ export interface Database {
           meeting_date?: string
           title?: string
           attendee_name?: string
-          attendee_role?: 'employee' | 'decision_maker'
+          attendee_role?: 'employee' | 'decision_maker' | null
           field_of_work?: string | null
           notes?: string | null
           outcome?: string | null
+          host_id?: string | null
+          booked_by?: string | null
+          ends_at?: string | null
+          blocked_until?: string | null
+          source?: MeetingSource
+          status?: MeetingStatus
+          outlook_event_id?: string | null
+          join_url?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -824,6 +851,94 @@ export interface Database {
         }
         Relationships: []
       }
+      calendar_connections: {
+        // RLS on with no policies: only the admin key reads it (027_booking.sql)
+        Row: {
+          user_id: string
+          address: string
+          refresh_token_enc: string
+          status: MailboxStatus
+          connected_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          address: string
+          refresh_token_enc: string
+          status?: MailboxStatus
+          connected_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          address?: string
+          refresh_token_enc?: string
+          status?: MailboxStatus
+          connected_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      booking_hosts: {
+        Row: {
+          user_id: string
+          active: boolean
+          takes_website_calls: boolean
+          timezone: string
+          weekly_hours: Json
+          buffer_minutes: number
+          daily_cap: number
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          active?: boolean
+          takes_website_calls?: boolean
+          timezone?: string
+          weekly_hours?: Json
+          buffer_minutes?: number
+          daily_cap?: number
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          active?: boolean
+          takes_website_calls?: boolean
+          timezone?: string
+          weekly_hours?: Json
+          buffer_minutes?: number
+          daily_cap?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      booking_settings: {
+        Row: {
+          id: boolean
+          website_enabled: boolean
+          slot_minutes: number
+          min_notice_hours: number
+          max_days_ahead: number
+          updated_at: string
+        }
+        Insert: {
+          id?: boolean
+          website_enabled?: boolean
+          slot_minutes?: number
+          min_notice_hours?: number
+          max_days_ahead?: number
+          updated_at?: string
+        }
+        Update: {
+          id?: boolean
+          website_enabled?: boolean
+          slot_minutes?: number
+          min_notice_hours?: number
+          max_days_ahead?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       outreach_settings: {
         Row: {
           key: string
@@ -919,6 +1034,34 @@ export interface Database {
         Args: Record<string, never>
         Returns: undefined
       }
+      can_edit_lead: {
+        Args: { p_lead_id: string }
+        Returns: boolean
+      }
+      record_website_lead: {
+        Args: { p: Json }
+        Returns: string
+      }
+      connect_my_calendar: {
+        Args: { p_address: string; p_refresh_token_enc: string }
+        Returns: undefined
+      }
+      disconnect_my_calendar: {
+        Args: Record<string, never>
+        Returns: undefined
+      }
+      calendar_connection_status: {
+        Args: Record<string, never>
+        Returns: { user_id: string; address: string; status: MailboxStatus; connected_at: string }[]
+      }
+      get_calendar_secret: {
+        Args: { p_user_id: string }
+        Returns: { address: string; refresh_token_enc: string; status: MailboxStatus }[]
+      }
+      update_calendar_connection: {
+        Args: { p_user_id: string; p_refresh_token_enc?: string; p_status?: MailboxStatus }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never
@@ -947,6 +1090,8 @@ export type Meeting = Database['public']['Tables']['meetings']['Row']
 export type MeetingInsert = Database['public']['Tables']['meetings']['Insert']
 export type MeetingUpdate = Database['public']['Tables']['meetings']['Update']
 export type MeetingRole = Meeting['attendee_role']
+export type BookingHost = Database['public']['Tables']['booking_hosts']['Row']
+export type BookingSettings = Database['public']['Tables']['booking_settings']['Row']
 export type MeetingWithLead = Meeting & {
   leads: Pick<Lead, 'id' | 'contact_name' | 'company_name' | 'stage_id'> | null
 }
