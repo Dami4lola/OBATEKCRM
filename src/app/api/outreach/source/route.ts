@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireManager } from '@/lib/api/guards'
+import { ASSIGN_TO_MAX, checkAssignees } from '@/lib/leads/assign'
 import { normalizeVertical } from '@/lib/validations/lead'
 import {
   countLeadsSourcedSince,
@@ -25,6 +26,8 @@ const sourceSchema = z.object({
   region: z.string().trim().max(50).optional(),
   country: z.string().trim().regex(/^[A-Za-z]{2}$/).default('CA'),
   maxResults: z.number().int().min(1).max(PLACES_MAX_RESULTS).default(20),
+  // Who gets the new leads; missing = the setter rotation
+  assignTo: z.array(z.string().uuid()).max(ASSIGN_TO_MAX).optional(),
 })
 
 // Find leads: Google Places search -> dedupe -> append to the source stage
@@ -50,6 +53,8 @@ export async function POST(request: NextRequest) {
       )
     }
     const input = parsed.data
+    const badPick = await checkAssignees(supabase, input.assignTo)
+    if (badPick) return NextResponse.json({ error: `Assign to: ${badPick}` }, { status: 400 })
 
     const settings = await fetchSettings(supabase)
     const stage = await findStageByName(supabase, settings.source_stage_name)
@@ -90,7 +95,7 @@ export async function POST(request: NextRequest) {
       await fetchExistingContacts(supabase)
     )
     const toAdd = fresh.slice(0, remainingToday)
-    const inserted = await pushLeads(supabase, stage.id, toAdd)
+    const inserted = await pushLeads(supabase, stage.id, toAdd, input.assignTo)
 
     const result: SourceLeadsResult = {
       found: places.length,

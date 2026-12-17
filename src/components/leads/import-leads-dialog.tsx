@@ -23,6 +23,7 @@ import { Loader2 } from 'lucide-react'
 import { ImportFileUpload } from './import-file-upload'
 import { ImportColumnMapper } from './import-column-mapper'
 import { ImportPreviewTable } from './import-preview-table'
+import { AssignToPicker, assignToOf, assignmentReady, ROTATION, type Assignment } from './assign-to-picker'
 import { parseFile } from '@/lib/import/parsers'
 import { autoMapColumns, applyMapping } from '@/lib/import/column-mapper'
 import { validateImportRow } from '@/lib/validations/import'
@@ -30,6 +31,7 @@ import { fetchCurrentUserId, fetchLeadKeys, useBulkCreateLeads } from '@/lib/que
 import { markDuplicates } from '@/lib/import/duplicates'
 import { contactNameFor, MIN_CONTACT_FIELDS } from '@/lib/import/contact-rule'
 import { useStages } from '@/lib/queries/stages'
+import { displayName, useTeamById } from '@/lib/queries/team'
 import { EMAIL_SOURCES } from '@/lib/validations/lead'
 import type { ParseResult, ColumnMapping, ParsedRow, LeadImportFields } from '@/lib/import/types'
 import type { EmailSource } from '@/types/database'
@@ -51,9 +53,11 @@ export function ImportLeadsDialog({ open, onOpenChange }: ImportLeadsDialogProps
   // Row indexes ticked "CASL basis confirmed"
   const [caslTicked, setCaslTicked] = useState<Set<number>>(new Set())
   const [isLoading, setIsLoading] = useState(false)
+  const [assignment, setAssignment] = useState<Assignment>(ROTATION)
 
   const { data: stages = [] } = useStages()
   const bulkCreate = useBulkCreateLeads()
+  const { byId: team } = useTeamById()
 
   const handleFileSelect = useCallback(async (file: File) => {
     setIsLoading(true)
@@ -169,9 +173,13 @@ export function ImportLeadsDialog({ open, onOpenChange }: ImportLeadsDialogProps
     }
 
     try {
-      await bulkCreate.mutateAsync({ stageId: selectedStageId, leads: validLeads })
+      const assignTo = assignToOf(assignment)
+      await bulkCreate.mutateAsync({ stageId: selectedStageId, leads: validLeads, assignTo })
+      const only = assignTo?.length === 1 ? team.get(assignTo[0]) : undefined
       toast.success(
         `Imported ${validLeads.length} lead${validLeads.length === 1 ? '' : 's'}` +
+          (only ? ` to ${displayName(only)}` : '') +
+          (assignTo && assignTo.length > 1 ? `, split between ${assignTo.length} people` : '') +
           (skipped > 0 ? `, skipped ${skipped} duplicate${skipped === 1 ? '' : 's'}` : '')
       )
       handleClose()
@@ -179,7 +187,7 @@ export function ImportLeadsDialog({ open, onOpenChange }: ImportLeadsDialogProps
       toast.error('Failed to import leads')
       console.error('Import error:', error)
     }
-  }, [selectedStageId, validatedRows, emailSource, caslTicked, bulkCreate])
+  }, [selectedStageId, validatedRows, emailSource, caslTicked, bulkCreate, assignment, team])
 
   const handleClose = useCallback(() => {
     setStep('upload')
@@ -189,6 +197,7 @@ export function ImportLeadsDialog({ open, onOpenChange }: ImportLeadsDialogProps
     setSelectedStageId('')
     setEmailSource('')
     setCaslTicked(new Set())
+    setAssignment(ROTATION)
     onOpenChange(false)
   }, [onOpenChange])
 
@@ -261,6 +270,7 @@ export function ImportLeadsDialog({ open, onOpenChange }: ImportLeadsDialogProps
                   </SelectContent>
                 </Select>
               </div>
+              <AssignToPicker value={assignment} onChange={setAssignment} disabled={bulkCreate.isPending} />
               <div className="space-y-2">
                 <Label>Where did these emails come from?</Label>
                 <Select
@@ -341,7 +351,7 @@ export function ImportLeadsDialog({ open, onOpenChange }: ImportLeadsDialogProps
           {step === 'preview' && (
             <Button
               onClick={handleImport}
-              disabled={bulkCreate.isPending || !selectedStageId || validCount === 0}
+              disabled={bulkCreate.isPending || !selectedStageId || validCount === 0 || !assignmentReady(assignment)}
             >
               {bulkCreate.isPending ? (
                 <>

@@ -218,6 +218,8 @@ export interface SourceLeadsInput {
   region?: string
   country: string
   maxResults: number
+  // Who gets the new leads; missing = the setter rotation
+  assignTo?: string[]
 }
 
 // Runs on the server (/api/outreach/source): Places search, dedupe, insert
@@ -247,6 +249,7 @@ export interface LicenseImportInput {
   counties: string[]
   limit: number
   newFirst: boolean
+  assignTo?: string[]
 }
 
 // Find leads → State lists: licensed brokerages from a state's open data
@@ -277,7 +280,12 @@ export function useSoftwareSearch() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async (input: { slugs: string[]; states: string[]; limit: number }): Promise<SoftwareSearchResult> => {
+    mutationFn: async (input: {
+      slugs: string[]
+      states: string[]
+      limit: number
+      assignTo?: string[]
+    }): Promise<SoftwareSearchResult> => {
       const response = await fetch('/api/outreach/software/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

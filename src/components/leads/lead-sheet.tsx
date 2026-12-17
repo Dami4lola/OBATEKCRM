@@ -72,7 +72,7 @@ import { BookCallDialog } from '@/components/booking/book-call-dialog'
 import { useLeadMeetings } from '@/lib/queries/meetings'
 import { getRoleLabel } from '@/lib/validations/meeting'
 import { useRole } from '@/components/providers/role-provider'
-import { displayName, ROLE_LABELS, useAssignLead, useTeamById } from '@/lib/queries/team'
+import { displayName, ROLE_LABELS, useAssignLead, useTeamById, wentToManager } from '@/lib/queries/team'
 import type { Lead, Meeting } from '@/types/database'
 
 const UNASSIGNED = 'unassigned'
@@ -165,7 +165,13 @@ export function LeadSheet({ lead, open, onOpenChange }: LeadSheetProps) {
       setIsEditing(false)
       if (owner !== lead.assigned_to) {
         const to = owner ? team.get(owner) : undefined
-        toast.success(to ? `Lead updated and handed to ${displayName(to)}` : 'Lead updated')
+        toast.success(
+          to && wentToManager(to)
+            ? `Lead updated. No closer is in the rotation, so it went to ${displayName(to)} (${ROLE_LABELS[to.role!].toLowerCase()})`
+            : to
+              ? `Lead updated and handed to ${displayName(to)}`
+              : 'Lead updated'
+        )
         // It may have left your board
         onOpenChange(false)
       } else {
