@@ -13,7 +13,7 @@ import {
   updateOutreachEmail,
 } from './adapters/obatek-crm'
 import { parseAudit, primaryHook, type SiteAudit } from './audit-findings'
-import { draftWithClaude, type Draft } from './copywriter'
+import { draftWithClaude, type Draft, type DraftInput } from './copywriter'
 import { checkAndSaveEmail, runLeadAudit } from './run-audit'
 import { mailDomainChecker, NO_MAIL_REASON } from './mail-domain'
 import type { OutreachSettings } from './settings'
@@ -63,10 +63,11 @@ async function loadDraftable(crm: Crm, emailId: string) {
 }
 
 // Cost guard, counted since local midnight
-async function checkDraftCap(crm: Crm, settings: OutreachSettings) {
+// pendingToday: drafts already sent off in a batch today, not saved yet
+async function checkDraftCap(crm: Crm, settings: OutreachSettings, pendingToday = 0) {
   const startOfDay = new Date()
   startOfDay.setHours(0, 0, 0, 0)
-  if ((await countDraftsSince(crm, startOfDay)) >= settings.draft_daily_cap) {
+  if ((await countDraftsSince(crm, startOfDay)) + pendingToday >= settings.draft_daily_cap) {
     throw new PrepareError(
       `Daily limit of ${settings.draft_daily_cap} Claude drafts reached. Try again tomorrow or raise draft_daily_cap.`,
       429
@@ -144,13 +145,27 @@ async function saveDraft(
   })
 }
 
-export async function prepareEmail(
+// Everything a draft needs before Claude is asked: the lead's site check,
+// the email domain check, signals, examples and rules. Shared by the
+// pop-up (prepareEmail) and the scheduler's half-price batches.
+export interface DraftJob {
+  email: OutreachEmail
+  lead: Lead
+  settings: OutreachSettings
+  audit: SiteAudit | null
+  hook: OutreachHook
+  input: DraftInput
+}
+
+export async function buildDraftJob(
   crm: Crm,
   emailId: string,
-  { feedback, placesKey, pagespeedKey }: PrepareOptions
-): Promise<PrepareEmailResult> {
+  { feedback, placesKey, pagespeedKey }: PrepareOptions,
+  // Off when a batch result comes back: the draft was counted when it was sent
+  { checkCap = true, pendingToday = 0 }: { checkCap?: boolean; pendingToday?: number } = {}
+): Promise<DraftJob> {
   const { email, lead: found, settings } = await loadDraftable(crm, emailId)
-  await checkDraftCap(crm, settings)
+  if (checkCap) await checkDraftCap(crm, settings, pendingToday)
   const audited = await currentAudit(crm, found, settings, { placesKey, pagespeedKey })
   const audit = audited.audit
   // A domain with no mail server bounces every email: stop before Claude is paid
@@ -169,7 +184,7 @@ export async function prepareEmail(
     fetchCopyExamples(crm, lead.vertical, settings.example_max_in_prompt),
     fetchCopyRules(crm, lead.vertical),
   ])
-  const draft = await draftWithClaude({
+  const input: DraftInput = {
     model: settings.copy_model,
     lead,
     audit,
@@ -184,8 +199,17 @@ export async function prepareEmail(
       opener: feedback.opener ?? email.opener ?? '',
       feedback: feedback.note,
     },
-  })
+  }
+  return { email, lead, settings, audit, hook, input }
+}
 
+// Saves Claude's draft (or the empty one Dami fills in) into the email
+export async function finishDraft(
+  crm: Crm,
+  { email, lead, settings, audit, hook }: DraftJob,
+  draft: Draft,
+  feedback?: PrepareFeedback
+): Promise<PrepareEmailResult> {
   // Saved once the redraft worked, so a retry doesn't store it twice
   if (feedback) {
     await saveCopyFeedback(crm, {
@@ -200,4 +224,10 @@ export async function prepareEmail(
   if (email.run_id) await markRunAwaitingReview(crm, email.run_id)
 
   return { email: updated, lead, problems: draft.problems }
+}
+
+export async function prepareEmail(crm: Crm, emailId: string, options: PrepareOptions): Promise<PrepareEmailResult> {
+  const job = await buildDraftJob(crm, emailId, options)
+  const draft = await draftWithClaude(job.input)
+  return finishDraft(crm, job, draft, options.feedback)
 }

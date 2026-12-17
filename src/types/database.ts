@@ -493,6 +493,9 @@ export interface Database {
           opener: string | null
           template_key: string | null
           draft_steps: Json | null
+          // A half-price batch the draft is waiting in (029)
+          draft_batch_id?: string | null
+          draft_batch_at?: string | null
           drafted_at: string | null
           last_error: string | null
           author: OutreachAuthor | null
@@ -530,6 +533,8 @@ export interface Database {
           opener?: string | null
           template_key?: string | null
           draft_steps?: Json | null
+          draft_batch_id?: string | null
+          draft_batch_at?: string | null
           drafted_at?: string | null
           last_error?: string | null
           author?: OutreachAuthor | null
@@ -567,6 +572,8 @@ export interface Database {
           opener?: string | null
           template_key?: string | null
           draft_steps?: Json | null
+          draft_batch_id?: string | null
+          draft_batch_at?: string | null
           drafted_at?: string | null
           last_error?: string | null
           author?: OutreachAuthor | null

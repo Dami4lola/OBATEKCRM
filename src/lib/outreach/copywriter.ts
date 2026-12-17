@@ -197,45 +197,80 @@ export function systemBlocks(rules: string[]): Anthropic.Beta.Messages.BetaTextB
 }
 
 let client: Anthropic | null = null
-function anthropic() {
+export function anthropic() {
   // Reads ANTHROPIC_API_KEY from the environment. The SDK default (10 minutes,
   // 2 retries) outlasts the browser, so a stuck call shows an error instead
   client ??= new Anthropic({ timeout: 60_000, maxRetries: 1 })
   return client
 }
 
-async function requestDraft(
-  input: DraftInput,
-  feedback: string[]
-): Promise<{ subject: string; opener: string; linkedin?: string; model: string }> {
+export type DraftAttempt = { subject: string; opener: string; linkedin?: string; model: string }
+
+function draftSchema(input: DraftInput) {
+  return input.signal ? SignalDraftSchema : DraftSchema
+}
+
+// The request for one draft. The live call adds the server-side fallback on
+// top; batches don't allow it (draft-batches.ts).
+export function draftRequestParams(input: DraftInput, feedback: string[]) {
   const content = feedback.length
     ? `${leadBrief(input)}\n\nYour last attempt broke these rules: ${feedback.join('; ')}. Try again.`
     : leadBrief(input)
-
-  const response = await anthropic().beta.messages.parse({
+  const format = betaZodOutputFormat(draftSchema(input))
+  return {
     model: input.model,
     max_tokens: 16000,
+    system: systemBlocks(input.rules),
+    messages: [{ role: 'user' as const, content }],
+    output_config: { format: { type: format.type, schema: format.schema }, effort: 'medium' as const },
+  }
+}
+
+// A returned message (live or from a batch) as a draft attempt
+export function parseDraftMessage(
+  message: { stop_reason: string | null; model: string; content: { type: string; text?: string }[] },
+  input: DraftInput
+): DraftAttempt {
+  if (message.stop_reason === 'refusal') throw new Error('Claude declined to write this draft')
+  const text = message.content.find((block) => block.type === 'text')?.text
+  if (!text) throw new Error(`Claude returned no draft (stop reason: ${message.stop_reason})`)
+  let json: unknown
+  try {
+    json = JSON.parse(text)
+  } catch {
+    throw new Error(`Claude's draft wasn't valid JSON (stop reason: ${message.stop_reason})`)
+  }
+  const parsed = draftSchema(input).safeParse(json)
+  if (!parsed.success) throw new Error(`Claude's draft was missing fields: ${parsed.error.message}`)
+  return { ...parsed.data, model: message.model }
+}
+
+async function requestDraft(input: DraftInput, feedback: string[]): Promise<DraftAttempt> {
+  const response = await anthropic().beta.messages.create({
+    ...draftRequestParams(input, feedback),
     // A declined request is retried on Anthropic's recommended fallback model
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
-    system: systemBlocks(input.rules),
-    messages: [{ role: 'user', content }],
-    output_config: { format: betaZodOutputFormat(input.signal ? SignalDraftSchema : DraftSchema), effort: 'medium' },
   })
+  return parseDraftMessage(response, input)
+}
 
-  if (response.stop_reason === 'refusal') {
-    throw new Error('Claude declined to write this draft')
+// The finished draft from an attempt that passed the copy rules
+function finalDraft(attempt: DraftAttempt, input: DraftInput): Draft {
+  return {
+    subject: attempt.subject.trim().toLowerCase().replace(/[.!?]+$/, ''),
+    opener: attempt.opener.trim(),
+    linkedin: input.signal ? (attempt.linkedin ?? '').trim() : '',
+    model: attempt.model,
+    problems: [],
   }
-  if (!response.parsed_output) {
-    throw new Error(`Claude returned no draft (stop reason: ${response.stop_reason})`)
-  }
-  return { ...response.parsed_output, model: response.model }
 }
 
 // One retry with the broken rules spelled out; after that the opener is
-// left blank for Dami to write
-export async function draftWithClaude(input: DraftInput): Promise<Draft> {
-  let attempt = await requestDraft(input, [])
+// left blank for Dami to write. `earlier`: a batch's first attempt, so only
+// the retry is made here.
+export async function draftWithClaude(input: DraftInput, earlier?: DraftAttempt): Promise<Draft> {
+  let attempt = earlier ?? (await requestDraft(input, []))
   let problems = draftProblems(attempt, input)
   if (problems.length) {
     attempt = await requestDraft(input, problems)
@@ -244,11 +279,5 @@ export async function draftWithClaude(input: DraftInput): Promise<Draft> {
   if (problems.length) {
     return { subject: '', opener: '', linkedin: '', model: attempt.model, problems }
   }
-  return {
-    subject: attempt.subject.trim().toLowerCase().replace(/[.!?]+$/, ''),
-    opener: attempt.opener.trim(),
-    linkedin: input.signal ? (attempt.linkedin ?? '').trim() : '',
-    model: attempt.model,
-    problems: [],
-  }
+  return finalDraft(attempt, input)
 }

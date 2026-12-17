@@ -400,8 +400,9 @@ export async function fetchRunEmailStatuses(
   return data || []
 }
 
-// Drafts still to write in runs the scheduler started
-export async function fetchUndraftedEmailIds(crm: Crm, limit: number): Promise<string[]> {
+// Drafts still to write in runs the scheduler started. notInBatch: leave
+// out drafts already waiting in a half-price batch (029)
+export async function fetchUndraftedEmailIds(crm: Crm, limit: number, { notInBatch = false } = {}): Promise<string[]> {
   const { data: runs, error } = await crm
     .from('outreach_runs')
     .select('id')
@@ -410,16 +411,48 @@ export async function fetchUndraftedEmailIds(crm: Crm, limit: number): Promise<s
   if (error) throw error
   if (!runs || runs.length === 0) return []
 
-  const { data, error: emailsError } = await crm
+  const query = crm
     .from('outreach_emails')
     .select('id')
     .in('run_id', runs.map((r) => r.id))
     .eq('status', 'draft')
     .is('drafted_at', null)
+  const { data, error: emailsError } = await (notInBatch ? query.is('draft_batch_id', null) : query)
     .order('created_at', { ascending: true })
     .limit(limit)
   if (emailsError) throw emailsError
   return (data || []).map((row) => row.id)
+}
+
+// ---------- Half-price draft batches (029_draft_batches.sql) ----------
+
+// Emails waiting in a batch: which batch, and when it was sent off
+export async function fetchBatchedEmails(crm: Crm): Promise<{ id: string; draft_batch_id: string; draft_batch_at: string }[]> {
+  const { data, error } = await crm
+    .from('outreach_emails')
+    .select('id, draft_batch_id, draft_batch_at')
+    .not('draft_batch_id', 'is', null)
+  if (error) throw error
+  return (data || []) as { id: string; draft_batch_id: string; draft_batch_at: string }[]
+}
+
+export async function markEmailsBatched(crm: Crm, ids: string[], batchId: string, at: Date): Promise<void> {
+  if (ids.length === 0) return
+  const { error } = await crm
+    .from('outreach_emails')
+    .update({ draft_batch_id: batchId, draft_batch_at: at.toISOString() })
+    .in('id', ids)
+  if (error) throw error
+}
+
+// Out of its batch: drafted, gone, or to be sent again next tick
+export async function clearEmailBatch(crm: Crm, ids: string[]): Promise<void> {
+  if (ids.length === 0) return
+  const { error } = await crm
+    .from('outreach_emails')
+    .update({ draft_batch_id: null, draft_batch_at: null })
+    .in('id', ids)
+  if (error) throw error
 }
 
 // Emails sent since `since`, with the lead's address and the thread ids
