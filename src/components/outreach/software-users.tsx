@@ -25,7 +25,8 @@ function toggle(set: Set<string>, value: string, on: boolean): Set<string> {
 // job posts show GoHighLevel, AppFolio, Buildium and the like. They come
 // with a website, size and LinkedIn page, and the email can say what they
 // already run.
-export function SoftwareUsers({ onDone }: { onDone: () => void }) {
+// assignTo: who gets the new leads; undefined = the setter rotation
+export function SoftwareUsers({ assignTo, onDone }: { assignTo: string[] | undefined; onDone: () => void }) {
   const { data: settings } = useOutreachSettings()
   const targets = settings?.tech_targets ?? []
   const [slugs, setSlugs] = useState<Set<string> | null>(null)
@@ -38,7 +39,7 @@ export function SoftwareUsers({ onDone }: { onDone: () => void }) {
 
   const handleSearch = async () => {
     try {
-      setResult(await search.mutateAsync({ slugs: [...picked], states: [...states], limit }))
+      setResult(await search.mutateAsync({ slugs: [...picked], states: [...states], limit, assignTo }))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to search for software users')
     }
@@ -141,7 +142,7 @@ export function SoftwareUsers({ onDone }: { onDone: () => void }) {
       </div>
 
       <div className="flex justify-end">
-        <Button onClick={handleSearch} disabled={search.isPending || picked.size === 0 || states.size === 0}>
+        <Button onClick={handleSearch} disabled={search.isPending || picked.size === 0 || states.size === 0 || assignTo?.length === 0}>
           {search.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Find up to {limit} companies
         </Button>

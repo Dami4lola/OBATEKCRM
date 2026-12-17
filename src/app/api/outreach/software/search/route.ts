@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { requireManager } from '@/lib/api/guards'
+import { ASSIGN_TO_MAX, checkAssignees } from '@/lib/leads/assign'
 import {
   countTechSignalsSince,
   fetchExistingContacts,
@@ -25,6 +26,8 @@ const BodySchema = z.object({
   slugs: z.array(z.string().min(1).max(60)).min(1).max(10),
   states: z.array(z.string().length(2)).min(1).max(10),
   limit: z.number().int().min(1).max(100),
+  // Who gets the new leads; missing = the setter rotation
+  assignTo: z.array(z.string().uuid()).max(ASSIGN_TO_MAX).optional(),
 })
 
 // Companies seen before are left out of the search so they aren't paid for again
@@ -39,6 +42,7 @@ interface Search {
   cities: string[]
   staffRange: [number, number]
   stageId: string
+  assignTo: string[] | undefined
   existingHosts: Set<string>
   now: Date
   result: SoftwareSearchResult
@@ -46,7 +50,7 @@ interface Search {
 
 // The lead for a kept company: the one with its website, or a new one.
 // Null when it was deleted with Clean up before: it stays deleted.
-async function linkOrAddLead({ crm, stageId, existingHosts, result }: Search, company: TechCompany, signalId: string, used: TechTarget[]) {
+async function linkOrAddLead({ crm, stageId, assignTo, existingHosts, result }: Search, company: TechCompany, signalId: string, used: TechTarget[]) {
   const host = companyDomain(company)
   const known = !!host && existingHosts.has(host)
   const leadId = known ? await findLeadIdByHost(crm, host) : null
@@ -60,7 +64,7 @@ async function linkOrAddLead({ crm, stageId, existingHosts, result }: Search, co
     result.skipped++
     return null
   }
-  const [lead] = await pushLeads(crm, stageId, [techCompanyToLead(company, used)])
+  const [lead] = await pushLeads(crm, stageId, [techCompanyToLead(company, used)], assignTo)
   if (host) existingHosts.add(host)
   await updateSignal(crm, signalId, { lead_id: lead.id, status: 'lead_created' })
   result.added++
@@ -108,6 +112,8 @@ export async function POST(request: Request) {
     const parsed = BodySchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
     const settings = await fetchSettings(supabase)
+    const badPick = await checkAssignees(supabase, parsed.data.assignTo)
+    if (badPick) return NextResponse.json({ error: `Assign to: ${badPick}` }, { status: 400 })
 
     // Only the tools and states set up in settings
     const targets = settings.tech_targets.filter((t) => parsed.data.slugs.includes(t.slug))
@@ -156,6 +162,7 @@ export async function POST(request: Request) {
       cities,
       staffRange,
       stageId: stage.id,
+      assignTo: parsed.data.assignTo,
       existingHosts: (await fetchExistingContacts(supabase)).hosts,
       now,
       result,

@@ -26,6 +26,7 @@ import { existingContactsFrom, websiteHost, type ExistingContacts } from '../sou
 import type { CopyExample } from '../copywriter'
 import { parseSteps } from '../templates'
 import type { SentEmail } from '../inbox-events'
+import { withAssignees } from '@/lib/leads/assign'
 
 // The engine's only way into the OBATEK CRM database. A webhook or CSV
 // adapter for another CRM would offer these same functions.
@@ -102,9 +103,12 @@ export async function countLeadsSourcedSince(crm: Crm, since: Date, source: Lead
 export async function pushLeads(
   crm: Crm,
   stageId: string,
-  leads: Omit<LeadInsert, 'stage_id' | 'position_index'>[]
+  leads: Omit<LeadInsert, 'stage_id' | 'position_index'>[],
+  // Who gets them; empty or missing = the setter rotation
+  assignTo?: string[]
 ): Promise<Lead[]> {
   if (leads.length === 0) return []
+  const owned = await withAssignees(crm, leads, assignTo)
 
   const { data: last, error: lastError } = await crm
     .from('leads')
@@ -117,7 +121,7 @@ export async function pushLeads(
   let position = last?.[0]?.position_index ?? -1
   const { data, error } = await crm
     .from('leads')
-    .insert(leads.map((lead) => ({ ...lead, stage_id: stageId, position_index: ++position })))
+    .insert(owned.map((lead) => ({ ...lead, stage_id: stageId, position_index: ++position })))
     .select()
   if (error) throw error
   return data || []

@@ -29,6 +29,12 @@ export function displayName(person: Pick<Person, 'name' | 'email'>): string {
   return person.name || person.email
 }
 
+// A stage move only hands a lead to a manager when no closer is in the
+// rotation (026_assign_fallback_and_pick.sql)
+export function wentToManager(person: Pick<Person, 'role'>): boolean {
+  return person.role === 'manager' || person.role === 'owner'
+}
+
 export function initials(person: Pick<Person, 'name' | 'email'>): string {
   const words = displayName(person).split(/[\s@._-]+/).filter(Boolean)
   return words

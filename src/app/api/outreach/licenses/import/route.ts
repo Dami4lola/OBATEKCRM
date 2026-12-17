@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireManager } from '@/lib/api/guards'
+import { ASSIGN_TO_MAX, checkAssignees } from '@/lib/leads/assign'
 import {
   countLeadsSourcedSince,
   fetchImportedKeys,
@@ -20,6 +21,8 @@ const BodySchema = z.object({
   counties: z.array(z.string().min(1).max(60)).min(1).max(30),
   limit: z.number().int().min(1).max(200),
   newFirst: z.boolean().default(true),
+  // Who gets the new leads; missing = the setter rotation
+  assignTo: z.array(z.string().uuid()).max(ASSIGN_TO_MAX).optional(),
 })
 
 // Find leads → State lists (§3): licensed brokerages from a state's open
@@ -32,7 +35,9 @@ export async function POST(request: Request) {
 
     const parsed = BodySchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
-    const { state, limit, newFirst } = parsed.data
+    const { state, limit, newFirst, assignTo } = parsed.data
+    const badPick = await checkAssignees(supabase, assignTo)
+    if (badPick) return NextResponse.json({ error: `Assign to: ${badPick}` }, { status: 400 })
     const settings = await fetchSettings(supabase)
 
     // Only the counties set up for this state
@@ -63,7 +68,7 @@ export async function POST(request: Request) {
     )
     const { fresh, already } = dedupeLicenseLeads(leads, await fetchImportedKeys(supabase))
     const take = Math.min(limit, remaining)
-    const added = await pushLeads(supabase, stage.id, fresh.slice(0, take))
+    const added = await pushLeads(supabase, stage.id, fresh.slice(0, take), assignTo)
 
     const result: LicenseImportResult = {
       found: leads.length,

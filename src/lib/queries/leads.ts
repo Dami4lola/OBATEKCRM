@@ -3,6 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 import type { LeadKey } from '@/lib/import/duplicates'
+import { withAssignees } from '@/lib/leads/assign'
 import type { Lead, LeadInsert, LeadUpdate } from '@/types/database'
 
 const KEY_PAGE_SIZE = 1000
@@ -190,9 +191,12 @@ export function useBulkCreateLeads() {
     mutationFn: async ({
       stageId,
       leads,
+      assignTo,
     }: {
       stageId: string
       leads: Omit<LeadInsert, 'stage_id' | 'position_index'>[]
+      // Who gets them; empty or missing = the setter rotation
+      assignTo?: string[]
     }): Promise<Lead[]> => {
       // Get the max position_index for the stage
       const { data: existingLeads } = await supabase
@@ -205,7 +209,8 @@ export function useBulkCreateLeads() {
       let maxPosition = existingLeads?.[0]?.position_index ?? -1
 
       // Assign incremental position_index to each lead
-      const leadsWithPosition = leads.map((lead) => ({
+      const owned = await withAssignees(supabase, leads, assignTo)
+      const leadsWithPosition = owned.map((lead) => ({
         ...lead,
         stage_id: stageId,
         position_index: ++maxPosition,

@@ -62,10 +62,13 @@ function toggle(set: Set<string>, value: string, on: boolean): Set<string> {
 export function UsBatchSearch({
   target,
   dailyCap,
+  assignTo,
   onDone,
 }: {
   target: BatchTarget
   dailyCap: number
+  // Who gets the new leads; undefined = the setter rotation
+  assignTo: string[] | undefined
   onDone: () => void
 }) {
   const [searches, setSearches] = useState(() => new Set(target.searches))
@@ -98,6 +101,7 @@ export function UsBatchSearch({
           region: job.state,
           country: 'US',
           maxResults,
+          assignTo,
         })
         sum.found += result.found
         sum.added += result.added
@@ -219,7 +223,7 @@ export function UsBatchSearch({
             Stop
           </Button>
         ) : (
-          <Button onClick={run} disabled={jobs.length === 0}>
+          <Button onClick={run} disabled={jobs.length === 0 || assignTo?.length === 0}>
             Run {jobs.length} searches
           </Button>
         )}

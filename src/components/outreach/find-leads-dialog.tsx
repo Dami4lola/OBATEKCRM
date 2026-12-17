@@ -28,6 +28,7 @@ import type { SourceLeadsResult } from '@/lib/outreach/sourcing'
 import { BATCH_TARGETS, UsBatchSearch } from './us-batch-search'
 import { StateLists } from './state-lists'
 import { SoftwareUsers } from './software-users'
+import { AssignToPicker, assignToOf, assignmentReady, ROTATION, type Assignment } from '@/components/leads/assign-to-picker'
 
 const RESULT_OPTIONS = [20, 40, 60]
 
@@ -54,12 +55,18 @@ export function FindLeadsDialog() {
   const [result, setResult] = useState<SourceLeadsResult | null>(null)
   // One search, a batch across the US target states, or a state licence list
   const [mode, setMode] = useState<keyof typeof MODE_LABELS>('single')
+  // Who gets what's added, in every mode
+  const [assignment, setAssignment] = useState<Assignment>(ROTATION)
+  const assignTo = assignToOf(assignment)
 
   const sourceLeads = useSourceLeads()
   const { data: settings } = useOutreachSettings()
 
   const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen) setResult(null)
+    if (!nextOpen) {
+      setResult(null)
+      setAssignment(ROTATION)
+    }
     setOpen(nextOpen)
   }
 
@@ -79,6 +86,7 @@ export function FindLeadsDialog() {
         region: region || undefined,
         country,
         maxResults,
+        assignTo,
       })
       setResult(data)
     } catch (error) {
@@ -124,15 +132,18 @@ export function FindLeadsDialog() {
           </div>
         )}
 
+        {!result && <AssignToPicker value={assignment} onChange={setAssignment} disabled={sourceLeads.isPending} />}
+
         {mode === 'licenses' && !result ? (
-          <StateLists onDone={() => handleOpenChange(false)} />
+          <StateLists assignTo={assignTo} onDone={() => handleOpenChange(false)} />
         ) : mode === 'software' && !result ? (
-          <SoftwareUsers onDone={() => handleOpenChange(false)} />
+          <SoftwareUsers assignTo={assignTo} onDone={() => handleOpenChange(false)} />
         ) : (mode === 'agency' || mode === 'property') && !result ? (
           <UsBatchSearch
             key={mode}
             target={BATCH_TARGETS[mode]}
             dailyCap={settings?.places_daily_lead_cap ?? 200}
+            assignTo={assignTo}
             onDone={() => handleOpenChange(false)}
           />
         ) : result ? (
@@ -250,7 +261,7 @@ export function FindLeadsDialog() {
               <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={sourceLeads.isPending}>
+              <Button type="submit" disabled={sourceLeads.isPending || !assignmentReady(assignment)}>
                 {sourceLeads.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Find leads
               </Button>

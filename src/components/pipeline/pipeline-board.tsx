@@ -5,7 +5,7 @@ import { DragDropContext, type DropResult } from '@hello-pangea/dnd'
 import { toast } from 'sonner'
 import { useStages } from '@/lib/queries/stages'
 import { useLeads, useMoveLead } from '@/lib/queries/leads'
-import { displayName, ROLE_LABELS, useTeamById, type Person } from '@/lib/queries/team'
+import { displayName, ROLE_LABELS, useTeamById, wentToManager, type Person } from '@/lib/queries/team'
 import { dropPosition } from '@/lib/pipeline/drop-position'
 import { StageColumn } from './stage-column'
 import { LeadFormDialog } from '@/components/leads/lead-form-dialog'
@@ -105,7 +105,9 @@ export function PipelineBoard() {
       if (owner !== (lead.assigned_to ?? null)) {
         const stage = stages.find((s) => s.id === destination.droppableId)
         const to = owner ? team.get(owner) : undefined
-        if (to) {
+        if (to && wentToManager(to)) {
+          toast.info(`No closer is in the rotation, so it went to ${displayName(to)} (${ROLE_LABELS[to.role!].toLowerCase()})`)
+        } else if (to) {
           toast.success(`Handed to ${displayName(to)} (${ROLE_LABELS[to.role!].toLowerCase()})`)
         } else if (!owner && stage?.owner_role) {
           toast.info(`No ${stage.owner_role} is in the rotation, so a manager will assign it`)

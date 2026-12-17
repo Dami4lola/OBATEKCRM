@@ -30,7 +30,8 @@ const STATES: { code: string; name: string; live: boolean; about: string }[] = [
 // Find leads → State lists (OUTREACH_PLAN.md §3): licensed brokerages and
 // property managers from official state data, with the broker's name and
 // office size where the state publishes them
-export function StateLists({ onDone }: { onDone: () => void }) {
+// assignTo: who gets the new leads; undefined = the setter rotation
+export function StateLists({ assignTo, onDone }: { assignTo: string[] | undefined; onDone: () => void }) {
   const { data: settings } = useOutreachSettings()
   const [state, setState] = useState<LicenseState>('TX')
   const [picked, setPicked] = useState<Record<string, Set<string>>>({})
@@ -53,7 +54,7 @@ export function StateLists({ onDone }: { onDone: () => void }) {
 
   const handleImport = async () => {
     try {
-      setResult(await importLicenses.mutateAsync({ state, counties: [...counties], limit, newFirst }))
+      setResult(await importLicenses.mutateAsync({ state, counties: [...counties], limit, newFirst, assignTo }))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to import the licence list')
     }
@@ -153,7 +154,7 @@ export function StateLists({ onDone }: { onDone: () => void }) {
       </p>
 
       <div className="flex justify-end">
-        <Button onClick={handleImport} disabled={importLicenses.isPending || counties.size === 0}>
+        <Button onClick={handleImport} disabled={importLicenses.isPending || counties.size === 0 || assignTo?.length === 0}>
           {importLicenses.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Import from {info?.name}
         </Button>

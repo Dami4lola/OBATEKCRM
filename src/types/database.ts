@@ -889,6 +889,11 @@ export interface Database {
         Args: Record<string, never>
         Returns: number
       }
+      // Who gets each of p_count new leads, taking turns (026)
+      pick_assignees: {
+        Args: { p_user_ids: string[]; p_count: number }
+        Returns: string[]
+      }
       outreach_mailbox_status: {
         Args: Record<string, never>
         Returns: {

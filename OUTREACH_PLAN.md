@@ -417,7 +417,7 @@ Stage 6 added leads to an Instantly campaign and stage 7 polled its stats. Both 
 
 ---
 
-### Roles (`025_roles.sql`, built)
+### Roles (`025_roles.sql`, `026_assign_fallback_and_pick.sql`, built)
 Every lead has an owner (`leads.assigned_to`). Team members have one of four roles (`team_members.role`), set by a manager in **Settings → Team**:
 - **Setter:** sees and works only their own leads. New leads are given to setters in turn as they're created, whether from Find leads, an import, buying signals or the scheduler.
 - **Closer:** moving a lead into a stage whose `stages.owner_role` is `closer` (Qualified, Proposal, Won) gives it to the next closer in turn. The setter is kept in `leads.setter_id` and stops seeing the lead. A closer can *view* setters' leads but not change them, and moving a lead back to New or Contacted returns it to its setter. Lost (`owner_role` NULL) keeps whoever has the lead.
@@ -426,9 +426,11 @@ Every lead has an owner (`leads.assigned_to`). Team members have one of four rol
 Rules:
 - The rules live in the database (policies, plus the `assign_lead_owner` trigger), so they hold for every route and for the API itself. The scheduler's admin key skips the policies, and the trigger still shares out the leads it adds.
 - The round-robin goes by `team_members.assign_seq` (lowest goes next) and skips anyone with **In rotation** off. With nobody in a role, a lead waits unassigned; only managers see unassigned leads, and **Share out unassigned leads** hands them all out.
+- **No closer free** (`026_assign_fallback_and_pick.sql`): a setter's lead moved into a closer stage while no closer is in the rotation goes to the next manager in turn (the owner counts as a manager), so it shows in their **My leads**. The setter is still kept in `setter_id`. Only that handoff falls back to managers; with no manager in the rotation either, it waits unassigned.
+- **Assign to** on Import Leads and Find leads (every mode): **Share out in turn** (the setter rotation, the default) or **Pick people**. One person ticked gets the whole batch; several take turns, using the same `assign_seq` counter, so the turn carries on between searches. **In rotation** is ignored for people picked by hand. `pick_assignees()` does the picking; the Find leads routes check the pick before any paid search runs.
 - A setter or closer changes a lead's stage only through `move_lead`. A plain UPDATE that hands the lead on is refused, because Postgres won't let you write a row you can't see afterwards.
 - Today's calls lists the caller's own leads (everyone's for managers). Anyone on the team can still add to the do-not-contact list.
-- **Check:** `supabase/tests/025_roles_check.sql` runs in the SQL editor and rolls itself back.
+- **Check:** `supabase/tests/025_roles_check.sql` and `026_assign_check.sql` run in the SQL editor (after 026) and roll themselves back.
 
 ## 12. Results page (`results.ts`, `src/components/results/`, built)
 

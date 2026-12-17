@@ -209,15 +209,15 @@ BEGIN
   ASSERT share_out_unassigned() >= 1, 'Share out should give out the unassigned lead';
   ASSERT (SELECT assigned_to FROM check_leads WHERE id = v_lead) IS NOT NULL, 'The shared-out lead should have an owner';
 
-  -- With no closer in the rotation, a qualified lead waits for a manager
+  -- With no closer in the rotation, a qualified lead goes to a manager (026)
   PERFORM set_member_active('00000000-0000-4000-a000-00000000aa04', FALSE);
   PERFORM set_member_active('00000000-0000-4000-a000-00000000aa05', FALSE);
   SELECT id INTO v_lead FROM check_leads
   WHERE assigned_to IN ('00000000-0000-4000-a000-00000000aa02', '00000000-0000-4000-a000-00000000aa03')
     AND stage_id = '00000000-0000-4000-a000-0000000000b1'
   LIMIT 1;
-  ASSERT move_lead(v_lead, '00000000-0000-4000-a000-0000000000b2', 0) IS NULL,
-    'With no closer in the rotation the lead should be left unassigned';
+  ASSERT move_lead(v_lead, '00000000-0000-4000-a000-0000000000b2', 0) = '00000000-0000-4000-a000-00000000aa01',
+    'With no closer in the rotation the lead should go to the manager';
   ASSERT (SELECT setter_id FROM check_leads WHERE id = v_lead) IS NOT NULL, 'The setter should still be recorded';
 END $$;
 
