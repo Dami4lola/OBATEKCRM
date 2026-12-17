@@ -393,6 +393,12 @@ Sending runs in-house from the **getobatek.com Microsoft 365 mailbox** through M
 ### Safety
 - `sending_paused` is the kill switch. It starts on; turn it off in the SQL editor when warm-up has started.
 - **Auto-pause:** over 5% bounces among the last 7 days' sends (after at least 20 sends), or any sender-blocked bounce code. `sending_paused_reason` shows in the send panel.
+- **Email domain check** (`mail-domain.ts`, `028_email_check.sql`): a free DNS lookup that asks whether the email's domain has a mail server (an MX record). A domain with none bounces every email, and Microsoft only gives up after retrying for a day. Three of the six bounces that paused sending in Dec 2026 were like this.
+  - **Check sites** skips a site address on such a domain and takes the next one. It saves the result on the lead (`email_check`, `email_checked_address`, `email_checked_at`). A result only counts while it's for the lead's current email.
+  - **Gather** blocks a lead whose saved result is `no_mail` (warning code `no_mail`).
+  - **Drafting** checks again before Claude is called: `no_mail` blocks the email, so no credit is spent.
+  - **Sending** checks once more, fresh, before email 1. `no_mail` blocks it; if DNS can't answer, the email stays queued for the next tick.
+  - It can't tell whether a mailbox exists on a working domain (the other three Dec bounces). That needs a paid verifier, which is the next step: it goes in `checkEmailAddress()` and saves `email_check = 'invalid'`.
 - Microsoft says Exchange Online isn't meant for bulk commercial mail; at 5–20 a day this stays well inside its limits (10,000 recipients a day, 30 a minute). getobatek.com has its own tenant, so a block can't touch obatek.net mail.
 
 ### Instantly (stages 6–7, retired)

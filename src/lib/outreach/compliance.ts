@@ -1,4 +1,4 @@
-import type { Lead } from '@/types/database'
+import type { EmailCheck, Lead } from '@/types/database'
 
 export type GatherWarningCode =
   | 'no_email'
@@ -10,6 +10,7 @@ export type GatherWarningCode =
   | 'duplicate_email'
   | 'no_website'
   | 'low_score'
+  | 'no_mail'
 
 export interface GatherWarning {
   code: GatherWarningCode
@@ -36,6 +37,15 @@ export function emailDomain(email: string): string | null {
 // Your own inboxes, for testing: CASL is about emailing other people
 export const OWN_DOMAINS = new Set(['obatek.net'])
 
+// The saved domain check (028), only while it's for the lead's current email
+export function emailCheckFor(
+  lead: Pick<Lead, 'email' | 'email_check' | 'email_checked_address'>
+): EmailCheck | null {
+  const email = lead.email?.trim().toLowerCase()
+  if (!email || !lead.email_check || lead.email_checked_address !== email) return null
+  return lead.email_check
+}
+
 export function checkLead(lead: Lead, ctx: ComplianceContext): GatherWarning[] {
   const warnings: GatherWarning[] = []
   const email = lead.email?.trim().toLowerCase()
@@ -46,6 +56,13 @@ export function checkLead(lead: Lead, ctx: ComplianceContext): GatherWarning[] {
     const domain = emailDomain(email)
     if (ctx.suppressedEmails.has(email) || (domain && ctx.suppressedDomains.has(domain))) {
       warnings.push({ code: 'suppressed', message: 'On the do-not-contact list', blocking: true })
+    }
+    if (emailCheckFor(lead) === 'no_mail') {
+      warnings.push({
+        code: 'no_mail',
+        message: "Their email domain can't receive mail. Find another address or call them",
+        blocking: true,
+      })
     }
   }
 

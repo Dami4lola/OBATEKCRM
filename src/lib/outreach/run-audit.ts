@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database, Lead, LeadUpdate } from '@/types/database'
+import type { Database, EmailCheck, Json, Lead, LeadUpdate } from '@/types/database'
 import { findLeadIdByPlaceId, updateLead } from './adapters/obatek-crm'
 import { errorMessage } from './errors'
 import { auditSite, leadUpdatesFromAudit, type ListingInfo, type SiteAudit } from './audit'
 import { fetchPlaceReviews, listingLeadUpdates, matchListing, searchPlaces } from './sourcing'
+import { checkEmailAddress, emailCheckUpdate, mailDomainChecker, type MailChecker } from './mail-domain'
 
 // The full site check for one lead: Google listing lookup (for a missing
 // website), optional review scan, the audit itself, and saving the results.
@@ -16,6 +17,34 @@ export interface RunAuditOptions {
   lookupListing: boolean
   placesKey: string | undefined
   pagespeedKey: string | undefined
+  // For tests; one is made per call otherwise
+  mailChecker?: MailChecker
+}
+
+// The site's addresses minus any on a domain that can't receive mail, in
+// the same order, so the lead gets the first one that can (028)
+export async function reachableEmails(emails: string[], check: MailChecker): Promise<string[]> {
+  const results = await Promise.all(emails.map((email) => check(email)))
+  return emails.filter((_, i) => results[i] !== 'no_mail')
+}
+
+// Checks the lead's email domain and saves the result on the lead (null:
+// no email, or DNS couldn't tell). Saving never fails the caller: before
+// 028_email_check.sql is run the columns don't exist yet.
+export async function checkAndSaveEmail(
+  crm: Crm,
+  lead: Lead,
+  check: MailChecker
+): Promise<{ lead: Lead; result: EmailCheck | null }> {
+  if (!lead.email) return { lead, result: null }
+  const result = await checkEmailAddress(lead.email, check)
+  if (!result) return { lead, result }
+  try {
+    return { lead: await updateLead(crm, lead.id, emailCheckUpdate(lead.email, result)), result }
+  } catch (error) {
+    console.error('Saving the email domain check failed (is 028_email_check.sql applied?):', errorMessage(error))
+    return { lead, result }
+  }
 }
 
 interface WebsiteLookup {
@@ -119,11 +148,16 @@ export async function runLeadAudit(
   })
   audit.errors.push(...lookup.errors, ...reviewErrors)
 
-  // Listing fields first (website, phone), then what the audit found
+  // Listing fields first (website, phone), then what the audit found.
+  // An address on a domain with no mail server isn't picked (it would bounce).
+  const check = options.mailChecker ?? mailDomainChecker()
+  const reachable = { ...audit, emails_found: await reachableEmails(audit.emails_found, check) }
   const withListing = { ...lead, ...lookup.updates } as Lead
   const updated = await updateLead(crm, lead.id, {
     ...lookup.updates,
-    ...leadUpdatesFromAudit(withListing, audit),
+    ...leadUpdatesFromAudit(withListing, reachable),
+    // Everything the site showed is kept on the audit itself
+    audit: audit as unknown as Json,
   })
-  return { lead: updated, audit }
+  return { lead: (await checkAndSaveEmail(crm, updated, check)).lead, audit }
 }

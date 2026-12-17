@@ -25,6 +25,8 @@ import { footer, MessageError, messageSubject, messageText } from './mail-messag
 import { effectiveDailyCap, inSendWindow, nextStepAt, pickSends, seedDue, startOfLocalDay, type DailyCap } from './sequence'
 import type { OutreachSettings } from './settings'
 import { parseSteps } from './templates'
+import { mailDomainChecker, NO_MAIL_REASON, type MailChecker } from './mail-domain'
+import { checkAndSaveEmail } from './run-audit'
 
 // Sends what's due from the connected mailbox, a few messages per scheduler
 // tick (OUTREACH_PLAN.md §11): follow-ups first, then queued first emails,
@@ -114,6 +116,8 @@ interface SendTick {
   result: SendDueResult
   // This tick's first email, for the seed copies
   firstSent: { subject: string; text: string } | null
+  // Mail-server lookups, one per domain this tick (028)
+  checkMail: MailChecker
 }
 
 function isSuppressed({ emails, domains }: Suppressions, address: string): boolean {
@@ -209,6 +213,20 @@ async function deliverFirst(
   if (reason || !to) {
     await updateOutreachEmail(crm, email.id, { status: 'blocked', blocked_reason: reason ?? 'No email address' })
     result.blocked++
+    return false
+  }
+
+  // Last check before it goes: a domain with no mail server bounces, and
+  // bounces pause sending for everyone. Fresh lookup, not the saved result.
+  const { result: mail } = await checkAndSaveEmail(crm, lead, tick.checkMail)
+  if (mail === 'no_mail') {
+    await updateOutreachEmail(crm, email.id, { status: 'blocked', blocked_reason: NO_MAIL_REASON })
+    result.blocked++
+    return false
+  }
+  if (!mail) {
+    // DNS couldn't tell: leave it queued for the next tick
+    result.errors.push(`Email ${email.id}: couldn't check ${emailDomain(to) ?? to}; will try again`)
     return false
   }
 
@@ -413,6 +431,7 @@ export async function sendDue(
     suppressions,
     result,
     firstSent: null,
+    checkMail: mailDomainChecker(),
   }
   await sendPicks(tick, picks, seeds)
   return result

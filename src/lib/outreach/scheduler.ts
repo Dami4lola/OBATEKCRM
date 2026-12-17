@@ -119,8 +119,8 @@ export async function draftPending(
       await prepareEmail(crm, id, keys)
       result.drafted++
     } catch (error) {
-      // Gone, or already reviewed in the pop-up: skip it
-      if (error instanceof PrepareError && (error.status === 404 || error.status === 409)) continue
+      // Gone, already reviewed in the pop-up, or blocked (no mail server): skip it
+      if (error instanceof PrepareError && [404, 409, 422].includes(error.status)) continue
       // The cap, or something every draft would hit: try again next tick
       result.stopped = errorMessage(error)
       break
