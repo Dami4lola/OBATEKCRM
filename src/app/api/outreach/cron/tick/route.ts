@@ -9,6 +9,7 @@ import { auditSignalLeads, completeSentRuns, draftPending, queueSignalLeads, sta
 import { sendDue } from '@/lib/outreach/send-queue'
 import { syncInbox } from '@/lib/outreach/inbox-sync'
 import { pullSignals } from '@/lib/outreach/signal-pull'
+import { collectDraftBatches, submitDraftBatch } from '@/lib/outreach/draft-batches'
 
 type Crm = ReturnType<typeof createAdminClient>
 type Summary = Record<string, unknown>
@@ -58,7 +59,14 @@ async function writeDrafts(crm: Crm, settings: OutreachSettings, pulledNow: bool
     summary.drafting = 'skipped: buying signals pulled this tick'
   } else if (process.env.ANTHROPIC_API_KEY) {
     try {
-      summary.drafting = await draftPending(crm, settings.cron_drafts_per_tick, auditKeys())
+      // Half price through the Batches API: finished batches are saved
+      // first, then this tick's drafts are sent off (029_draft_batches.sql)
+      summary.drafting = settings.cron_draft_batch
+        ? {
+            collected: await collectDraftBatches(crm, auditKeys()),
+            submitted: await submitDraftBatch(crm, settings.cron_drafts_per_tick, auditKeys()),
+          }
+        : await draftPending(crm, settings.cron_drafts_per_tick, auditKeys())
     } catch (error) {
       summary.draftError = errorMessage(error)
     }

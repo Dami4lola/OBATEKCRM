@@ -287,6 +287,7 @@ No links, no tracking pixel. The inbox sync turns STOP/unsubscribe replies into 
 ---
 
 ## 8. Copywriter (`src/lib/outreach/copywriter.ts`, built)
+- **Billing:** every Claude call here uses the API key (`ANTHROPIC_API_KEY`), billed as API usage. A Claude Pro/Max subscription can't be used instead: Claude Code's legal terms keep subscription logins to "ordinary use of Claude Code and other native Anthropic applications", and say products "should use API key authentication". To keep the cost down, the scheduler's drafts go through the Batches API at half price (§11 Scheduler).
 
 **Changed to match the Build Plan:** Claude writes only the **subject line and one specific opening line**. Everything else is a short, fixed template, so results can be compared across leads.
 
@@ -413,6 +414,8 @@ Stage 6 added leads to an Instantly campaign and stage 7 polled its stats. Both 
   1. **Start due runs** (`scheduler.ts`), up to 2 a tick. The claim is atomic, so a run can't start twice. A run re-gathers the New stage with the same `gather.ts` as the pop-up, skips leads unticked when it was scheduled and leads below the score threshold, and records blocked leads.
   - **Buying signals** (when `THEIRSTACK_API_KEY` is set, §3): pull once a day after `signal_pull_hour`; site-check up to 4 new signal leads a tick (within `audit_daily_cap`); then add checked signal leads in New that pass the compliance gate (and aren't off-target) to today's **Buying signals** run, once each. That run has `auto_prepare`, so step 2 drafts it. Leads with no email after the site check stay out of the run: look them up in Lusha or call them.
   2. **Write drafts:** up to `cron_drafts_per_tick` (5) for scheduler-started runs, with the same `prepare-email.ts` as the Write step. The daily draft cap still applies.
+     - **Half price** (`draft-batches.ts`, `029_draft_batches.sql`, on while `cron_draft_batch` is true): the drafts go through Anthropic's **Message Batches API**, which charges 50% of a live call. A tick saves any batches that have ended, then sends this tick's drafts off as one batch (`outreach_emails.draft_batch_id`). Drafts appear when the batch ends, usually within the hour and at most 24h later. Drafts made in the pop-up stay instant and full price.
+     - A batch draft that breaks the copy rules, or that Claude declined, gets one live retry, as in the pop-up (batches can't use the server-side fallback). Expired drafts, and drafts missing from the results, are sent again next tick. A draft made by hand while its batch ran is kept, not overwritten. If Anthropic refuses a batch outright, that tick's drafts are written live instead, so drafting never stops.
   3. **Read the inbox** (replies, bounces, opt-outs).
   4. **Send what's due:** follow-ups, then queued first emails, then seed copies, with settings read again (step 3 may have paused sending).
 - Runs wait in **Ready for review**; approving and queueing stay manual until auto mode (stage 9).

@@ -29,6 +29,9 @@ export interface OutreachSettings {
   copy_model: string
   draft_daily_cap: number
   cron_drafts_per_tick: number
+  // Scheduled drafts through the Message Batches API, at half price; they
+  // arrive when the batch ends. Turned on by 029_draft_batches.sql.
+  cron_draft_batch: boolean
   reply_model: string
   // Set when sending was paused automatically (bounces); null otherwise
   sending_paused_reason: string | null
@@ -134,6 +137,7 @@ export const DEFAULT_OUTREACH_SETTINGS: OutreachSettings = {
   // Each draft is a Claude call of up to ~30s; a tick should finish well
   // inside the scheduler's request timeout
   cron_drafts_per_tick: 5,
+  cron_draft_batch: false,
   reply_model: 'claude-haiku-5-5',
   sending_paused_reason: null,
   sending_domain: 'getobatek.com',
