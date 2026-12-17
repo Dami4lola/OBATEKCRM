@@ -14,7 +14,8 @@ import {
 } from './adapters/obatek-crm'
 import { parseAudit, primaryHook, type SiteAudit } from './audit-findings'
 import { draftWithClaude, type Draft } from './copywriter'
-import { runLeadAudit } from './run-audit'
+import { checkAndSaveEmail, runLeadAudit } from './run-audit'
+import { mailDomainChecker, NO_MAIL_REASON } from './mail-domain'
 import type { OutreachSettings } from './settings'
 import { parseSteps, renderSteps, templateFor, templateVars, type PrepareEmailResult } from './templates'
 
@@ -150,7 +151,14 @@ export async function prepareEmail(
 ): Promise<PrepareEmailResult> {
   const { email, lead: found, settings } = await loadDraftable(crm, emailId)
   await checkDraftCap(crm, settings)
-  const { lead, audit } = await currentAudit(crm, found, settings, { placesKey, pagespeedKey })
+  const audited = await currentAudit(crm, found, settings, { placesKey, pagespeedKey })
+  const audit = audited.audit
+  // A domain with no mail server bounces every email: stop before Claude is paid
+  const { lead, result: emailCheck } = await checkAndSaveEmail(crm, audited.lead, mailDomainChecker())
+  if (emailCheck === 'no_mail') {
+    await updateOutreachEmail(crm, email.id, { status: 'blocked', blocked_reason: NO_MAIL_REASON })
+    throw new PrepareError(`${NO_MAIL_REASON}. Find another address or call them.`, 422)
+  }
 
   // A recent job post beats anything the site check found (§3)
   const signals = await fetchSignalsForLead(crm, lead.id, 10)

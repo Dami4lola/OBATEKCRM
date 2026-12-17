@@ -34,6 +34,8 @@ export type OutreachRunStatus =
   | 'failed'
   | 'cancelled'
 export type OutreachMode = 'manual' | 'auto'
+// 'invalid' is for a paid mailbox verifier, not built yet
+export type EmailCheck = 'ok' | 'no_mail' | 'invalid'
 export type OutreachEmailStatus = 'blocked' | 'draft' | 'approved' | 'queued' | 'sent' | 'failed' | 'skipped'
 export type SequenceState = 'active' | 'finished' | 'stopped'
 export type OutreachMessageKind = 'outreach' | 'seed' | 'test'
@@ -178,6 +180,11 @@ export interface Database {
           assigned_to: string | null
           assigned_at: string | null
           setter_id: string | null
+          // Can the email's domain receive mail (028). Optional until 028 is run.
+          email_check?: EmailCheck | null
+          // The address that was checked: a result for an old address doesn't count
+          email_checked_address?: string | null
+          email_checked_at?: string | null
           position_index: number
           created_at: string
           updated_at: string
@@ -216,6 +223,9 @@ export interface Database {
           assigned_to?: string | null
           assigned_at?: string | null
           setter_id?: string | null
+          email_check?: EmailCheck | null
+          email_checked_address?: string | null
+          email_checked_at?: string | null
           position_index?: number
           created_at?: string
           updated_at?: string
@@ -254,6 +264,9 @@ export interface Database {
           assigned_to?: string | null
           assigned_at?: string | null
           setter_id?: string | null
+          email_check?: EmailCheck | null
+          email_checked_address?: string | null
+          email_checked_at?: string | null
           position_index?: number
           created_at?: string
           updated_at?: string
